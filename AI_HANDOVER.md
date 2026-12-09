@@ -1,3 +1,7 @@
+> **Note (v2.0):** this handover predates the v2.0 redesign. For current
+> behaviour see [CHANGELOG.md](CHANGELOG.md), [INSTALL.md](INSTALL.md) and
+> the v2.0 notes at the top of [DEVELOPER.md](DEVELOPER.md).
+
 # AI Handover Prompt — Flight Tracker ESP32-S3
 
 > Copy the block below into a fresh Claude session to bring it fully up to

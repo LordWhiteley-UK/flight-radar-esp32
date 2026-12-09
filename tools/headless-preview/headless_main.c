@@ -76,6 +76,12 @@ int main(int argc, char **argv) {
     LoadRadarSettings(&lat, &lon, &range); SetRadarSettings(lat, lon, range);
     OpenSky_ParseAircraft(replay_json()); AppState_RecordApiUpdate();
     Radar_ReconcileSelection(); UpdateSelectedAircraftUI(); Radar_Refresh();
+    if (getenv("FT_DEMO")) {   /* README screenshots: look connected */
+        lv_label_set_text(uic_LabelConnection, "Connected");
+        lv_obj_set_style_text_color(uic_LabelConnection, lv_color_hex(UI_C_OK), 0);
+        lv_label_set_text(uic_LabelWifiName, "HomeWiFi");
+        lv_label_set_text(uic_LabelIPData, "192.168.1.50");
+    }
     run_ms(1500);
     if (tap_x >= 0) { tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200); }
     char p[512]; snprintf(p, sizeof p, "%s/screen%d%s%s%s.ppm", argv[2], screen, tap_x >= 0 ? "_tap" : "",

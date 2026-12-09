@@ -24,6 +24,20 @@
 #include "nvs_flash.h"
 #include "esp_netif.h"
 #include "esp_sntp.h"
+#include <time.h>
+#include <stdlib.h>
+
+/* Local time zone for the clock and the auto-night schedule, as a POSIX TZ
+   string (handles daylight saving). Without this the board runs on UTC.
+     UK / Ireland      "GMT0BST,M3.5.0/1,M10.5.0"
+     Central Europe    "CET-1CEST,M3.5.0,M10.5.0/3"
+     US Eastern        "EST5EDT,M3.2.0,M11.1.0"
+     US Pacific        "PST8PDT,M3.2.0,M11.1.0"
+     Australia (Syd.)  "AEST-10AEDT,M10.1.0,M4.1.0/3"
+   More: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv */
+#ifndef FT_TIMEZONE
+#define FT_TIMEZONE "GMT0BST,M3.5.0/1,M10.5.0"
+#endif
 
 #include "opensky_client.h"
 #include "webserver.h"
@@ -640,6 +654,9 @@ static void RadarPredictTask(
 
 void app_main()
 {
+    setenv("TZ", FT_TIMEZONE, 1);   /* before anything reads the clock */
+    tzset();
+
 
     vTaskDelay(pdMS_TO_TICKS(50));
 

@@ -1,5 +1,42 @@
 # DEVELOPER.md — Flight Tracker ESP32-S3
 
+> **v2.0 notes (read first).** The sections below describe the original
+> design. These v2.0 changes override them where they differ:
+>
+> - **Colours and styles.** Never hard-code a colour. Use the `UI_C_*`
+>   names from `src/main/ui/ui_style.h`. They resolve through `g_ui_pal`,
+>   the runtime palette chosen in `src/main/ui/ui_theme.c` (Modern / Night /
+>   Amber / Daylight). A theme change rebuilds Screen1 and calls
+>   `ui_Screen2_apply_style()` / `ui_Screen3_apply_style()`. New widgets
+>   must be styled inside those functions so they re-theme too.
+> - **Screen destroy routines may only NULL objects their own screen
+>   owns.** Screen1 is rebuilt at runtime, and nulling another screen's
+>   pointers crashes it.
+> - **Threading.** Anything that touches LVGL objects *or* `gAircraft[]`
+>   runs under `platform_lvgl_lock()`. That covers the OpenSky parse,
+>   prediction, banners and settings load. Never use a 0 ms timeout: the
+>   radar redraws every 30 ms, so it almost always fails.
+> - **Performance.** The sweep invalidates only its wedge
+>   (`Radar_SweepTick`). Avoid full-object invalidation in anything that
+>   runs often, and avoid anti-aliased masks (big rounded fills) on the
+>   scope. Builds use `-O2`.
+> - **Settings in NVS** (`ui` namespace): `theme`, `colour`, `night`,
+>   `nstart`, `nend` (minutes after midnight).
+> - **Time zone:** `FT_TIMEZONE` in `src/main/main.c` (POSIX TZ string).
+> - **Backlight:** `platform_set_backlight(percent)`, mapped to the
+>   CrowPanel V1.3 STC8 scale (0 = max … 244 = min, 245 = off).
+> - **Fonts:** the built-in Montserrat fonts are ASCII plus `°` plus the
+>   LVGL symbols. No em dash or `·`, so use `-` and `--`.
+> - **Fast iteration without the board:** `tools/headless-preview/` renders
+>   the real UI to PNG. Use `FT_THEME=0..3` and `FT_COLOUR=0/1`, plus an
+>   optional `x y` argument for a simulated tap. It compiles with the same
+>   `-Werror` flags as ESP-IDF.
+> - **On-hardware loop:** `tools/flash-agent.sh` watches `.agent/request`
+>   (`flash` / `snap`) and photographs the panel with a webcam.
+>   `flash.sh` has a serial-capture mode (`.agent/monitor_secs`) that also
+>   decodes crash backtraces.
+
+
 > **You are a future Claude session that has just been fired up to make
 > amendments to this firmware. Read this file first. It is the single source
 > of truth for what the app is, how it is put together, and how to build,

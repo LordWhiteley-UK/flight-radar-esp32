@@ -1,18 +1,11 @@
----
-title: Flight Tracker GUI polish (overnight session)
-date: 2026-12-09
-project: "[[flight-tracker-esp32]]"
-branch: gui-polish
-tags: [esp32, lvgl, flight-tracker, gui]
----
-
 # Flight Tracker: GUI polish
 
-> [!info] Where everything is
+> [!NOTE]
+> **Where everything is**
 > Branch **`gui-polish`** in `~/workspace/flight-radar-esp32`. Each step is its own commit, so `git log` shows the history and any step can be reverted.
 > Every change was previewed in the headless simulator, flashed by `tools/flash-agent.sh`, and checked on the real panel through the EMEET webcam.
 
-![[before_after.jpg]]
+![before_after.jpg](before_after.jpg)
 
 ## What changed
 
@@ -22,7 +15,7 @@ tags: [esp32, lvgl, flight-tracker, gui]
 - **Radar:** degree bezel, quiet range rings, labelled ring distances, faint crosshair, sweep afterglow now *trails* the arm (it used to lead it).
 - **Settings and Wi-Fi screens** restyled to match. Reset actions are outlined in red, the location editor is full-screen, and the broken `·` glyph in the title is fixed.
 
-![[settings_panel.jpg]]
+![settings_panel.jpg](settings_panel.jpg)
 
 ### Aircraft and labels
 - **Filled jet silhouettes** (three convex polygons, rotated to heading) replace the thin crosses that read as crosshairs.
@@ -32,7 +25,7 @@ tags: [esp32, lvgl, flight-tracker, gui]
 
 ### Behaviour fixes
 - **Auto-select:** the nearest airborne aircraft is selected whenever nothing is, so the card is never blank. A selection that flies off the scope moves on.
-- > [!bug] Root cause of the blank info card
+- > [!WARNING] Root cause of the blank info card
   > After each fetch the code took the LVGL lock with a **0 ms timeout**. The radar redraws every 30 ms, so the lock was usually busy and the selection/panel update was silently skipped. The fetch now waits up to 1 s, and the selection is also re-checked from the LVGL timer.
 - Count, auto-select and selection only consider aircraft **inside the range ring**. OpenSky's query box is square, so its corners return aircraft beyond the ring that are never drawn.
 - Placeholders use `--`. The built-in Montserrat font has no em dash and showed a box.
@@ -52,7 +45,7 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
 
 ## Display styles, night mode and new options (09 Dec)
 
-![[themes_on_panel.jpg]]
+![themes_on_panel.jpg](themes_on_panel.jpg)
 
 - **Four display styles**, chosen under *Settings → Display → Display style*:
   - **Modern**: the default look.
@@ -69,14 +62,14 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
 - Styles change **live, with no reboot**. The radar screen is rebuilt with the new palette, carrying over Wi-Fi, IP and dialog state. Settings and Wi-Fi restyle in place. Everything is stored in NVS (`ui/theme`, `ui/night`, `ui/colour`).
 - All colours live in `src/main/ui/ui_theme.c`. Adding a fifth style means adding one palette entry and a button label.
 
-> [!bug] Fixed while testing on the panel
+> [!WARNING] Fixed while testing on the panel
 > - **Crash on live theme change.** `ui_Screen1_screen_destroy()` was nulling 12 widget pointers that belong to the Settings screen (left over from when the location dialog lived on the radar screen). It was only exposed once the radar screen got rebuilt at runtime. Found from a decoded serial backtrace.
 > - **Unlocked UI access:** the OpenSky parse, the "waiting" banner, position prediction and boot-time settings loading all touched LVGL or `gAircraft[]` without the lock (LVGL logged *"modifying dirty areas in render"*). All of these now run under the lock.
 
-> [!bug] Unsynced clock read as midnight
+> [!WARNING] Unsynced clock read as midnight
 > Before SNTP sync the board's clock counts from 1 Jan 1970, and the "not synced" check only rejected years *before* 1970. So the clock showed `00:00` instead of `--:--`, and with a 22:00–07:00 window auto-night would have switched on at every daytime boot until the clock synced. It now treats anything before 2024 as "not synced".
 
-> [!info] Backlight on this board
+> [!NOTE] Backlight on this board
 > This is a **CrowPanel Advance 7" V1.3**. Its STC8 controller (I²C 0x30) takes **0 = brightest … 244 = dimmest, 245 = off**. The V1.2 values (0x05–0x10) do nothing on it. Verified with the webcam: 245 blanks the panel and 200 is visibly dim. `platform_set_backlight()` takes a percentage.
 
 ## Tools added

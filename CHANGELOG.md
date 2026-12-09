@@ -1,0 +1,51 @@
+# Changelog
+
+## v2.0 (December 2026)
+
+A full redesign of the interface, plus performance and reliability fixes.
+Every change was checked on real hardware.
+
+### New
+- **Display styles:** Modern, Night (green monochrome, backlight dimmed to 25%), Amber and Day. They switch live, with no reboot.
+- **Auto night mode** with adjustable *From* / *To* times (30-minute steps, default 22:00–07:00).
+- **Colour by altitude** (5 bands), as an alternative to climb/descend colours. The legend follows the mode.
+- **Distance and bearing** from your location in the selected-aircraft card.
+- **Selected-aircraft data tag** on the radar (callsign, altitude, speed).
+- **Auto-select** of the nearest airborne aircraft, so the info panel is never blank.
+- **Two-column Settings** (Display / System), with the trail toggle restored.
+- **Time zone** setting (`FT_TIMEZONE`, POSIX TZ string; UK with automatic summer time by default). The clock previously ran on UTC.
+- **Prebuilt firmware** in GitHub Releases, plus a browser-flashing route in [INSTALL.md](INSTALL.md).
+
+### Changed
+- One consistent colour scheme (`src/main/ui/ui_style.h`, `ui_theme.c`).
+- Filled jet silhouettes replace the line crosses. Labels avoid collisions.
+- Restructured right panel: header, status, card, controls, footer.
+- ATC-style scope: degree bezel, quiet rings, labelled distances. The sweep afterglow now trails the arm instead of leading it.
+- Aircraft count and auto-select only consider aircraft **inside the range ring**. OpenSky's query box is square, so its corners return aircraft beyond the ring.
+- Vertical rate shown as signed `+984 fpm` in the climb/descend colour.
+
+### Performance
+- Radar **9 → 21 FPS**:
+  - The sweep redraws only the wedge it moved through.
+  - Position prediction redraws once a second instead of four times.
+  - The costly filled scope face was dropped.
+  - Release builds now use `-O2` (`CONFIG_COMPILER_OPTIMIZATION_PERF`).
+
+### Fixed
+- **Blank info card:** the fetch task took the LVGL lock with a 0 ms timeout, so the panel update was usually skipped.
+- **Crash on live theme change:** Screen1's destroy routine nulled pointers that belong to the Settings screen.
+- **Thread safety:** OpenSky parsing, the waiting banner, position prediction and boot-time settings loading now run under the LVGL lock.
+- **Unsynced clock read as midnight:** the pre-SNTP clock (1970) was treated as valid, so the clock showed `00:00` and auto-night saw midnight at boot.
+- **Backlight control** rewritten for the CrowPanel **V1.3** controller. The V1.2 commands had no effect.
+- **Missing glyphs:** the built-in font has no em dash or middle dot, which showed as boxes.
+- **Mid-glyph clipping:** long values like `+1089 fpm` were cut off. Widened column, with ellipsis fallback.
+- **Build:** a `format-truncation` error in the Wi-Fi list (exposed by `-O2`) and a `maybe-uninitialized` warning.
+
+### Tooling
+- `flash.sh`: build + flash helper with CH340 port auto-detection, plus a serial-capture mode that decodes crash backtraces.
+- `tools/headless-preview/`: renders the real LVGL UI to PNG (theme and colour-mode switches, simulated taps), built with the same `-Werror` flags as ESP-IDF.
+- `tools/flash-agent.sh`: unattended flash and webcam snapshot loop, used to verify every change on the panel.
+
+## v1.x
+
+The original SquareLine Studio interface by LordWhiteley-UK.

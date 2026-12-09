@@ -1,19 +1,27 @@
 #!/bin/bash
-# flash.sh — build + flash Flight Tracker to the Elecrow 7" ESP32-S3 (macOS).
+# flash.sh — build + flash Flight Tracker to the CrowPanel 7" ESP32-S3 (macOS / Linux).
 # usage: ./flash.sh            (app-only flash, fast — board already has a bootloader)
 #        ./flash.sh full       (bootloader + partitions + app, for a new/erased board)
+#        PORT=/dev/cu.xxx ./flash.sh      (pick the serial port yourself)
+# Windows: use the idf.py commands in INSTALL.md instead.
 set -e
 cd "$(dirname "$0")/src"
-export IDF_PATH="$HOME/esp/esp-idf"
-export PATH="$HOME/.espressif/python_env/idf5.3_py3.10_env/bin:$PATH"
+export IDF_PATH="${IDF_PATH:-$HOME/esp/esp-idf}"
+if [ ! -f "$IDF_PATH/export.sh" ]; then
+  echo "ESP-IDF not found at $IDF_PATH — see INSTALL.md (or set IDF_PATH)"; exit 1
+fi
+# some installs need the IDF python env on PATH before export.sh runs
+for env in "$HOME"/.espressif/python_env/idf5.3_py*_env; do
+  [ -d "$env/bin" ] && export PATH="$env/bin:$PATH" && break
+done
 source "$IDF_PATH/export.sh" >/dev/null
 
-# The Elecrow board's USB-serial chip is a CH340: wchusbserial* (WCH driver)
-# or usbserial-* (Apple driver). usbmodem* is NOT auto-picked: on this Mac it
-# is the Arduino UNO Q. Override with PORT=/dev/cu.xxx ./flash.sh if needed.
-PORT=${PORT:-$(ls /dev/cu.wchusbserial* /dev/cu.usbserial* 2>/dev/null | head -1)}
+# The board's USB-serial chip is a CH340: /dev/cu.wchusbserial* (WCH driver)
+# or /dev/cu.usbserial-* (Apple driver) on macOS, /dev/ttyUSB* on Linux.
+# usbmodem* is NOT auto-picked (other boards, e.g. Arduinos, use that name).
+PORT=${PORT:-$(ls /dev/cu.wchusbserial* /dev/cu.usbserial* /dev/ttyUSB* 2>/dev/null | head -1)}
 if [ -z "$PORT" ]; then
-  echo "ESP32 not found. Serial ports present:"; ls /dev/cu.* 2>/dev/null
+  echo "ESP32 not found. Serial ports present:"; ls /dev/cu.* /dev/tty* 2>/dev/null | grep -iE "usb|wch|serial"
   echo "Re-plug the board (data cable), or run: PORT=/dev/cu.xxx ./flash.sh"; exit 1
 fi
 echo "Using $PORT"
