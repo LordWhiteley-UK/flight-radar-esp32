@@ -35,7 +35,10 @@ bool platform_localtime_hm(char *out, size_t out_size)
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
-    if (tm.tm_year < 70) {                 /* not synced yet */
+    /* Before SNTP sync the RTC counts from 1 Jan 1970 (tm_year == 70), so
+       "< 70" never fired: the clock showed 00:00 and auto-night thought it
+       was midnight. Anything before 2024 means "not synced". */
+    if (tm.tm_year < 2024 - 1900) {
         snprintf(out, out_size, "--:--");
         return false;
     }

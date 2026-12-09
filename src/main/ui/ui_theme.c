@@ -13,6 +13,8 @@
 #include "main.h"
 #include "platform.h"
 
+extern lv_obj_t *ui_SwitchNightRow;   /* ui_Screen3.c */
+
 /* ------------------------------------------------------------------ */
 /* palettes                                                            */
 /* ------------------------------------------------------------------ */
@@ -75,6 +77,8 @@ static uint8_t s_theme      = UI_THEME_MODERN;   /* user's choice           */
 static uint8_t s_effective  = UI_THEME_MODERN;   /* what is on screen        */
 static bool    s_autoNight  = false;
 static uint8_t s_colourMode = UI_COLOUR_CLIMB;
+static int     s_nightStart = 22 * 60;           /* minutes after midnight   */
+static int     s_nightEnd   =  7 * 60;
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -93,14 +97,34 @@ uint32_t UI_AltitudeColour(float alt_m)
     return g_ui_pal->alt[b];
 }
 
+static uint8_t compute_effective(void);
+static void apply_now(void);
+
 static bool in_night_window(void)
 {
     char hm[8];
     if (!platform_localtime_hm(hm, sizeof(hm))) return false;   /* clock not synced */
-    int h = (hm[0] - '0') * 10 + (hm[1] - '0');
-    if (UI_NIGHT_START_HOUR > UI_NIGHT_END_HOUR)                  /* window crosses midnight */
-        return h >= UI_NIGHT_START_HOUR || h < UI_NIGHT_END_HOUR;
-    return h >= UI_NIGHT_START_HOUR && h < UI_NIGHT_END_HOUR;
+    int now = ((hm[0] - '0') * 10 + (hm[1] - '0')) * 60 + (hm[3] - '0') * 10 + (hm[4] - '0');
+    if (s_nightStart == s_nightEnd) return false;                /* empty window */
+    if (s_nightStart > s_nightEnd)                               /* crosses midnight */
+        return now >= s_nightStart || now < s_nightEnd;
+    return now >= s_nightStart && now < s_nightEnd;
+}
+
+void UI_NightWindowGet(int *start_min, int *end_min)
+{
+    if (start_min) *start_min = s_nightStart;
+    if (end_min)   *end_min   = s_nightEnd;
+}
+
+void UI_NightWindowStep(bool start, int dir)
+{
+    int *v = start ? &s_nightStart : &s_nightEnd;
+    *v = ((*v + dir * UI_NIGHT_STEP_MIN) % 1440 + 1440) % 1440;
+    platform_storage_set_i32("ui", start ? "nstart" : "nend", *v);
+    uint8_t eff = compute_effective();
+    if (eff != s_effective) { s_effective = eff; apply_now(); }
+    if (ui_Screen3) ui_Screen3_refresh_night();      /* whoever changed it */
 }
 
 static uint8_t compute_effective(void)
@@ -181,6 +205,9 @@ void UI_ThemeLoad(void)
     if (platform_storage_get_u8("ui", "theme", &v) && v < UI_THEME_COUNT) s_theme = v;
     if (platform_storage_get_u8("ui", "night", &v)) s_autoNight = v != 0;
     if (platform_storage_get_u8("ui", "colour", &v) && v <= UI_COLOUR_ALTITUDE) s_colourMode = v;
+    int32_t m;
+    if (platform_storage_get_i32("ui", "nstart", &m) && m >= 0 && m < 1440) s_nightStart = (int)m;
+    if (platform_storage_get_i32("ui", "nend",   &m) && m >= 0 && m < 1440) s_nightEnd   = (int)m;
     s_effective = compute_effective();
     g_ui_pal = &PAL[s_effective];
     platform_set_backlight(s_effective == UI_THEME_NIGHT ? BL_NIGHT : BL_FULL);
@@ -202,6 +229,11 @@ void UI_AutoNightSet(bool on)
     platform_storage_set_u8("ui", "night", on ? 1 : 0);
     uint8_t eff = compute_effective();
     if (eff != s_effective) { s_effective = eff; apply_now(); }
+    if (ui_Screen3) {
+        if (on) lv_obj_add_state(ui_SwitchNightRow, LV_STATE_CHECKED);
+        else    lv_obj_clear_state(ui_SwitchNightRow, LV_STATE_CHECKED);
+        ui_Screen3_refresh_night();
+    }
 }
 
 void UI_ColourModeSet(uint8_t mode)

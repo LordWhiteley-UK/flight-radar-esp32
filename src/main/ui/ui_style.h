@@ -53,8 +53,7 @@ extern const ui_palette_t *g_ui_pal;
 enum { UI_THEME_MODERN = 0, UI_THEME_NIGHT, UI_THEME_AMBER, UI_THEME_DAYLIGHT, UI_THEME_COUNT };
 enum { UI_COLOUR_CLIMB = 0, UI_COLOUR_ALTITUDE = 1 };
 
-#define UI_NIGHT_START_HOUR 22    /* auto-night window, local time */
-#define UI_NIGHT_END_HOUR    7
+#define UI_NIGHT_STEP_MIN   30    /* night-window stepper granularity */
 
 void        UI_ThemeLoad(void);            /* read NVS; call before ui_init()          */
 void        UI_ThemeStartTimer(void);      /* auto-night check; call after ui_init()   */
@@ -63,6 +62,8 @@ uint8_t     UI_ThemeEffective(void);       /* what is shown (auto-night may over
 void        UI_ThemeSet(uint8_t theme);    /* save + apply live                        */
 bool        UI_AutoNightGet(void);
 void        UI_AutoNightSet(bool on);
+void        UI_NightWindowGet(int *start_min, int *end_min);   /* minutes after midnight */
+void        UI_NightWindowStep(bool start, int dir);           /* +/- one step, save, re-evaluate */
 uint8_t     UI_ColourModeGet(void);
 void        UI_ColourModeSet(uint8_t mode);
 const char *UI_ThemeName(uint8_t theme);

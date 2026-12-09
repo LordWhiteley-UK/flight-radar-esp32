@@ -7,6 +7,7 @@
 // coordinates / WiFi / API). Owns the toggles and the coordinate-edit dialog
 // that previously lived on Screen1, so Screen1 can be radar-dominant.
 
+#include <stdint.h>
 #include "../ui.h"
 #include "../ui_style.h"
 #include "radar.h"   /* showSelectedTrail */
@@ -64,7 +65,12 @@ lv_obj_t * ui_RowColour = NULL;
 lv_obj_t * ui_SegColour = NULL;
 lv_obj_t * ui_RowNight = NULL;
 lv_obj_t * ui_SwitchNightRow = NULL;
-lv_obj_t * ui_LabelNightHint = NULL;
+lv_obj_t * ui_LabelNightHint = NULL;   /* unused (kept for ABI); see steppers */
+lv_obj_t * ui_NightBar = NULL;
+lv_obj_t * ui_LabelNightFrom = NULL;
+lv_obj_t * ui_LabelNightTo = NULL;
+static lv_obj_t *s3_nightBtns[4];
+static lv_obj_t *s3_nightCaps[2];
 lv_obj_t * ui_CapDisplay = NULL;
 lv_obj_t * ui_CapSystem = NULL;
 
@@ -115,10 +121,31 @@ static void ui_event_SegColour(lv_event_t * e)
     if (id != LV_BTNMATRIX_BTN_NONE) UI_ColourModeSet((uint8_t)id);
 }
 
+void ui_Screen3_refresh_night(void)
+{
+    int a, b;
+    UI_NightWindowGet(&a, &b);
+    if (ui_LabelNightFrom) lv_label_set_text_fmt(ui_LabelNightFrom, "%02d:%02d", a / 60, a % 60);
+    if (ui_LabelNightTo)   lv_label_set_text_fmt(ui_LabelNightTo,   "%02d:%02d", b / 60, b % 60);
+    /* grey the steppers out while auto-night is off */
+    if (ui_NightBar)
+        lv_obj_set_style_opa(ui_NightBar, UI_AutoNightGet() ? LV_OPA_COVER : LV_OPA_40, 0);
+}
+
 static void ui_event_SwitchNight(lv_event_t * e)
 {
     if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
     UI_AutoNightSet(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    ui_Screen3_refresh_night();
+}
+
+/* user_data: 0 = from-, 1 = from+, 2 = to-, 3 = to+ */
+static void ui_event_NightStep(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+    int k = (int)(intptr_t)lv_event_get_user_data(e);
+    UI_NightWindowStep(k < 2, (k % 2) ? +1 : -1);
+    ui_Screen3_refresh_night();
 }
 
 // build funtions
@@ -236,12 +263,50 @@ void ui_Screen3_screen_init(void)
         *segs[k] = m;
     }
 
+    /* auto night: title + switch on top, From/To steppers below */
     ui_RowNight = make_row(ui_ColDisplay, "Auto night mode", NULL);
+    lv_obj_set_height(ui_RowNight, 92);
+    lv_obj_set_align(lv_obj_get_child(ui_RowNight, 0), LV_ALIGN_TOP_LEFT);
+    lv_obj_set_y(lv_obj_get_child(ui_RowNight, 0), 4);
     ui_SwitchNightRow = make_switch(ui_RowNight, UI_AutoNightGet());
-    ui_LabelNightHint = lv_label_create(ui_RowNight);
-    lv_label_set_text_fmt(ui_LabelNightHint, "%02d:00-%02d:00", UI_NIGHT_START_HOUR, UI_NIGHT_END_HOUR);
-    lv_obj_set_align(ui_LabelNightHint, LV_ALIGN_RIGHT_MID);
-    lv_obj_set_x(ui_LabelNightHint, -64);
+    lv_obj_set_align(ui_SwitchNightRow, LV_ALIGN_TOP_RIGHT);
+
+    ui_NightBar = lv_obj_create(ui_RowNight);
+    lv_obj_remove_style_all(ui_NightBar);
+    lv_obj_set_size(ui_NightBar, lv_pct(100), 34);
+    lv_obj_set_align(ui_NightBar, LV_ALIGN_BOTTOM_MID);
+    lv_obj_set_flex_flow(ui_NightBar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ui_NightBar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(ui_NightBar, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    for (int g = 0; g < 2; g++) {
+        lv_obj_t *grp = lv_obj_create(ui_NightBar);
+        lv_obj_remove_style_all(grp);
+        lv_obj_set_size(grp, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(grp, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(grp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(grp, 4, 0);
+        lv_obj_clear_flag(grp, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        s3_nightCaps[g] = lv_label_create(grp);
+        lv_label_set_text(s3_nightCaps[g], g ? "TO" : "FROM");
+        lv_obj_set_width(s3_nightCaps[g], g ? 26 : 42);
+        for (int d = 0; d < 2; d++) {
+            if (d == 1) {
+                lv_obj_t *val = lv_label_create(grp);
+                lv_obj_set_width(val, 50);
+                lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_CENTER, 0);
+                if (g) ui_LabelNightTo = val; else ui_LabelNightFrom = val;
+            }
+            lv_obj_t *b = lv_btn_create(grp);
+            lv_obj_set_size(b, 32, 30);
+            lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_t *l = lv_label_create(b);
+            lv_label_set_text(l, d ? LV_SYMBOL_PLUS : LV_SYMBOL_MINUS);
+            lv_obj_center(l);
+            s3_nightBtns[g * 2 + d] = b;
+            lv_obj_add_event_cb(b, ui_event_NightStep, LV_EVENT_CLICKED, (void *)(intptr_t)(g * 2 + d));
+        }
+    }
+    ui_Screen3_refresh_night();
 
     ui_RowTrail = make_row(ui_ColDisplay, "Selected aircraft trail", &ui_LabelTrailRow);
     ui_SwitchTrailRow = make_switch(ui_RowTrail, showSelectedTrail);
@@ -492,7 +557,18 @@ void ui_Screen3_apply_style(void)
     ui_style_text(ui_CapSystem,  &lv_font_montserrat_12, UI_C_TEXT_3);
     lv_obj_set_style_text_letter_space(ui_CapDisplay, 1, 0);
     lv_obj_set_style_text_letter_space(ui_CapSystem, 1, 0);
-    ui_style_text(ui_LabelNightHint, &lv_font_montserrat_12, UI_C_TEXT_3);
+    lv_obj_set_style_pad_ver(ui_RowNight, 10, 0);
+    for (int k = 0; k < 4; k++) {
+        ui_style_btn(s3_nightBtns[k], false);
+        lv_obj_set_style_pad_all(s3_nightBtns[k], 0, 0);
+    }
+    for (int k = 0; k < 2; k++) {
+        ui_style_text(s3_nightCaps[k], &lv_font_montserrat_12, UI_C_TEXT_3);
+        lv_obj_set_style_text_letter_space(s3_nightCaps[k], 1, 0);
+    }
+    ui_style_text(ui_LabelNightFrom, &lv_font_montserrat_14, UI_C_TEXT);
+    ui_style_text(ui_LabelNightTo,   &lv_font_montserrat_14, UI_C_TEXT);
+    ui_Screen3_refresh_night();
     ui_style_switch(ui_SwitchNightRow);
     ui_style_switch(ui_SwitchTrailRow);
     ui_style_switch(ui_SwitchUnitsRow);
@@ -530,6 +606,7 @@ void ui_Screen3_screen_destroy(void)
     if(ui_Screen3) lv_obj_del(ui_Screen3);
 
     ui_Screen3 = NULL;
+    ui_NightBar = NULL; ui_LabelNightFrom = NULL; ui_LabelNightTo = NULL;
     ui_Button4 = NULL;
     ui_Label24 = NULL;
     ui_SettingsTitle = NULL;

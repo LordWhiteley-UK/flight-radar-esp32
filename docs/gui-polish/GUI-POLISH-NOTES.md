@@ -59,7 +59,10 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
   - **Night**: green monochrome on black, with the backlight dimmed to 25%. Meaning is carried by brightness instead of hue.
   - **Amber**: retro monochrome phosphor.
   - **Daylight**: light surfaces for a bright room.
-- **Auto night mode**: switches to Night from 22:00 to 07:00 and back to your chosen style afterwards. It's checked every 30 s against the synced clock.
+- **Auto night mode**: switches to Night inside an **adjustable window** and back to your chosen style afterwards. It's checked every 30 s against the synced clock.
+  - The *From* and *To* steppers in the Auto night mode row move in 30-minute steps. The default is 22:00–07:00, and the values are stored in NVS (`ui/nstart`, `ui/nend`, in minutes).
+  - Windows that cross midnight work. If From equals To, the window is empty and Night never triggers.
+  - The steppers are greyed out while auto night is off.
 - **Aircraft colours**: *Climb / descend* (as before) or **Altitude**, which uses 5 bands (<5k, 5–15k, 15–25k, 25–35k, >35k ft) plus Ground. The legend follows the mode.
 - **Selected aircraft trail** switch is back in Settings.
 - Settings is now **two columns**: *Display* and *System*.
@@ -69,6 +72,9 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
 > [!bug] Fixed while testing on the panel
 > - **Crash on live theme change.** `ui_Screen1_screen_destroy()` was nulling 12 widget pointers that belong to the Settings screen (left over from when the location dialog lived on the radar screen). It was only exposed once the radar screen got rebuilt at runtime. Found from a decoded serial backtrace.
 > - **Unlocked UI access:** the OpenSky parse, the "waiting" banner, position prediction and boot-time settings loading all touched LVGL or `gAircraft[]` without the lock (LVGL logged *"modifying dirty areas in render"*). All of these now run under the lock.
+
+> [!bug] Unsynced clock read as midnight
+> Before SNTP sync the board's clock counts from 1 Jan 1970, and the "not synced" check only rejected years *before* 1970. So the clock showed `00:00` instead of `--:--`, and with a 22:00–07:00 window auto-night would have switched on at every daytime boot until the clock synced. It now treats anything before 2024 as "not synced".
 
 > [!info] Backlight on this board
 > This is a **CrowPanel Advance 7" V1.3**. Its STC8 controller (I²C 0x30) takes **0 = brightest … 244 = dimmest, 245 = off**. The V1.2 values (0x05–0x10) do nothing on it. Verified with the webcam: 245 blanks the panel and 200 is visibly dim. `platform_set_backlight()` takes a percentage.
