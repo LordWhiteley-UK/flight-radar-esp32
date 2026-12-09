@@ -9,6 +9,7 @@
 
 #include "../ui.h"
 #include "../ui_style.h"
+#include "radar.h"   /* showSelectedTrail */
 
 lv_obj_t * ui_Screen3 = NULL;
 lv_obj_t * ui_Button4 = NULL;       /* back (X) */
@@ -54,6 +55,18 @@ lv_obj_t * ui_Button7 = NULL;       /* cancel */
 lv_obj_t * ui_Label28 = NULL;
 lv_obj_t * ui_KeyboardCoord = NULL;
 lv_obj_t * ui_LabelChangeWifi = NULL;
+/* display column (themes / colours / auto-night / trail) */
+lv_obj_t * ui_ColDisplay = NULL;
+lv_obj_t * ui_ColSystem = NULL;
+lv_obj_t * ui_RowTheme = NULL;
+lv_obj_t * ui_SegTheme = NULL;
+lv_obj_t * ui_RowColour = NULL;
+lv_obj_t * ui_SegColour = NULL;
+lv_obj_t * ui_RowNight = NULL;
+lv_obj_t * ui_SwitchNightRow = NULL;
+lv_obj_t * ui_LabelNightHint = NULL;
+lv_obj_t * ui_CapDisplay = NULL;
+lv_obj_t * ui_CapSystem = NULL;
 
 // event funtions
 void ui_event_Button4(lv_event_t * e)
@@ -86,6 +99,26 @@ void ui_event_Button9(lv_event_t * e)
     if(event_code == LV_EVENT_CLICKED) {
         forgetAPI(e);
     }
+}
+
+static void ui_event_SegTheme(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    uint16_t id = lv_btnmatrix_get_selected_btn(lv_event_get_target(e));
+    if (id != LV_BTNMATRIX_BTN_NONE) UI_ThemeSet((uint8_t)id);
+}
+
+static void ui_event_SegColour(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    uint16_t id = lv_btnmatrix_get_selected_btn(lv_event_get_target(e));
+    if (id != LV_BTNMATRIX_BTN_NONE) UI_ColourModeSet((uint8_t)id);
+}
+
+static void ui_event_SwitchNight(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    UI_AutoNightSet(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
 // build funtions
@@ -157,23 +190,73 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_height(ui_SettingsList, 396);
     lv_obj_set_x(ui_SettingsList, 16);
     lv_obj_set_y(ui_SettingsList, 70);
-    lv_obj_set_flex_flow(ui_SettingsList, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(ui_SettingsList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(ui_SettingsList, 8, 0);
+    lv_obj_set_flex_flow(ui_SettingsList, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ui_SettingsList, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_clear_flag(ui_SettingsList, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *cols[2];
+    lv_obj_t **caps[2] = { &ui_CapDisplay, &ui_CapSystem };
+    const char *capText[2] = { "DISPLAY", "SYSTEM" };
+    for (int c = 0; c < 2; c++) {
+        cols[c] = lv_obj_create(ui_SettingsList);
+        lv_obj_remove_style_all(cols[c]);
+        lv_obj_set_size(cols[c], 372, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(cols[c], LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(cols[c], 8, 0);
+        lv_obj_clear_flag(cols[c], LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        *caps[c] = lv_label_create(cols[c]);
+        lv_label_set_text(*caps[c], capText[c]);
+    }
+    ui_ColDisplay = cols[0];
+    ui_ColSystem  = cols[1];
+
+    /* ---- display column ---- */
+    static const char *themeMap[] = { "Modern", "Night", "Amber", "Day", "" };
+    static const char *colourMap[] = { "Climb / descend", "Altitude", "" };
+    lv_obj_t **segRows[2] = { &ui_RowTheme, &ui_RowColour };
+    lv_obj_t **segs[2] = { &ui_SegTheme, &ui_SegColour };
+    const char **maps[2] = { themeMap, colourMap };
+    const char *segTitle[2] = { "Display style", "Aircraft colours" };
+    for (int k = 0; k < 2; k++) {
+        lv_obj_t *row = lv_obj_create(ui_ColDisplay);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, lv_pct(100), 92);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t *t = lv_label_create(row);              /* child 0 = title */
+        lv_label_set_text(t, segTitle[k]);
+        lv_obj_set_align(t, LV_ALIGN_TOP_LEFT);
+        lv_obj_set_y(t, 2);
+        lv_obj_t *m = lv_btnmatrix_create(row);
+        lv_btnmatrix_set_map(m, maps[k]);
+        lv_btnmatrix_set_btn_ctrl_all(m, LV_BTNMATRIX_CTRL_CHECKABLE);
+        lv_btnmatrix_set_one_checked(m, true);
+        lv_obj_set_size(m, lv_pct(100), 42);
+        lv_obj_set_align(m, LV_ALIGN_BOTTOM_MID);
+        *segRows[k] = row;
+        *segs[k] = m;
+    }
+
+    ui_RowNight = make_row(ui_ColDisplay, "Auto night mode", NULL);
+    ui_SwitchNightRow = make_switch(ui_RowNight, UI_AutoNightGet());
+    ui_LabelNightHint = lv_label_create(ui_RowNight);
+    lv_label_set_text_fmt(ui_LabelNightHint, "%02d:00-%02d:00", UI_NIGHT_START_HOUR, UI_NIGHT_END_HOUR);
+    lv_obj_set_align(ui_LabelNightHint, LV_ALIGN_RIGHT_MID);
+    lv_obj_set_x(ui_LabelNightHint, -64);
+
+    ui_RowTrail = make_row(ui_ColDisplay, "Selected aircraft trail", &ui_LabelTrailRow);
+    ui_SwitchTrailRow = make_switch(ui_RowTrail, showSelectedTrail);
 
     /* Units */
-    ui_RowUnits = make_row(ui_SettingsList, "Imperial units", &ui_LabelUnitsRow);
+    ui_RowUnits = make_row(ui_ColSystem, "Imperial units", &ui_LabelUnitsRow);
     ui_SwitchUnitsRow = make_switch(ui_RowUnits, true);
 
     /* Show labels */
-    ui_RowLabels = make_row(ui_SettingsList, "Show labels", &ui_LabelLabelsRow);
+    ui_RowLabels = make_row(ui_ColSystem, "Show labels", &ui_LabelLabelsRow);
     ui_SwitchLabelsRow = make_switch(ui_RowLabels, true);
 
-    /* Trail row removed — the user requested no GUI control for the
-       trail. The trail now lives entirely in code (always off). */
 
     /* Coordinates */
-    ui_RowCoords = lv_obj_create(ui_SettingsList);
+    ui_RowCoords = lv_obj_create(ui_ColSystem);
     lv_obj_remove_style_all(ui_RowCoords);
     lv_obj_set_width(ui_RowCoords, lv_pct(100));
     lv_obj_set_height(ui_RowCoords, 52);
@@ -198,12 +281,12 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_height(ui_ButtonEditCoords, 40);
     lv_obj_set_align(ui_ButtonEditCoords, LV_ALIGN_RIGHT_MID);
     lv_obj_clear_flag(ui_ButtonEditCoords, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_img_src(ui_ButtonEditCoords, &ui_img_edit_24_png, 0);
-    lv_obj_set_style_bg_img_recolor(ui_ButtonEditCoords, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_style_bg_img_recolor_opa(ui_ButtonEditCoords, 255, 0);
+    lv_obj_t *pen = lv_label_create(ui_ButtonEditCoords);   /* themed glyph */
+    lv_label_set_text(pen, LV_SYMBOL_EDIT);
+    lv_obj_center(pen);
 
     /* WiFi */
-    ui_RowWifi = lv_obj_create(ui_SettingsList);
+    ui_RowWifi = lv_obj_create(ui_ColSystem);
     lv_obj_remove_style_all(ui_RowWifi);
     lv_obj_set_width(ui_RowWifi, lv_pct(100));
     lv_obj_set_height(ui_RowWifi, 52);
@@ -235,7 +318,7 @@ void ui_Screen3_screen_init(void)
     lv_label_set_text(ui_Label9, "Forget");
 
     /* API */
-    ui_RowApi = lv_obj_create(ui_SettingsList);
+    ui_RowApi = lv_obj_create(ui_ColSystem);
     lv_obj_remove_style_all(ui_RowApi);
     lv_obj_set_width(ui_RowApi, lv_pct(100));
     lv_obj_set_height(ui_RowApi, 52);
@@ -330,14 +413,49 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_width(ui_KeyboardCoord, 360);
     lv_obj_set_height(ui_KeyboardCoord, 300);
 
-    /* ---- house style (see ui_style.h) ---- */
+    ui_Screen3_apply_style();
+
+    /* ---- bindings ---- */
+    lv_obj_add_event_cb(ui_Button4, ui_event_Button4, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_ButtonChangeWifi, ui_event_ButtonChangeWifi, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Button8, ui_event_Button8, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Button9, ui_event_Button9, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SwitchUnitsRow, ui_event_SwitchUnits, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SwitchLabelsRow, ui_event_Switch3, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SwitchTrailRow, ui_event_SwitchTrail, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SwitchNightRow, ui_event_SwitchNight, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SegTheme, ui_event_SegTheme, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SegColour, ui_event_SegColour, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_ButtonEditCoords, ui_event_Button3, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_TextLat, ui_event_TextLat, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_TextLon, ui_event_TextLon, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Button5, ui_event_Button5, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_Button7, ui_event_Button7, LV_EVENT_ALL, NULL);
+    lv_keyboard_set_textarea(ui_KeyboardCoord, ui_TextLat);
+
+    /* ---- uic_ aliases now owned by the settings screen ---- */
+    uic_SwitchUnits   = ui_SwitchUnitsRow;
+    uic_SwitchTrail   = ui_SwitchTrailRow;
+    uic_LabelCoords   = ui_LabelCoordsRow;
+    uic_DialogCoord   = ui_DialogCoord;
+    uic_TextLat       = ui_TextLat;
+    uic_TextLon       = ui_TextLon;
+    uic_KeyboardCoord = ui_KeyboardCoord;
+}
+
+
+/* Applies the current palette to every widget on this screen. Safe to call
+   again at runtime (theme change) — it only sets local styles. */
+void ui_Screen3_apply_style(void)
+{
+    if (!ui_Screen3) return;
     ui_style_screen(ui_Screen3);
     ui_style_text(ui_SettingsTitle, &lv_font_montserrat_20, UI_C_TEXT);
     lv_obj_set_pos(ui_SettingsTitle, 16, 22);
     ui_style_btn(ui_Button4, false);
     lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_20, 0);
-    lv_obj_set_y(ui_SettingsList, 72);
-    lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi };
+    lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi,
+                         ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour };
     for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         ui_style_card(rows[i]);
         lv_obj_set_style_pad_hor(rows[i], 16, 0);
@@ -345,6 +463,38 @@ void ui_Screen3_screen_init(void)
         lv_obj_t *t = lv_obj_get_child(rows[i], 0);
         if (t) ui_style_text(t, &lv_font_montserrat_14, UI_C_TEXT);
     }
+    /* segmented rows: transparent, title above the control */
+    for (int k = 0; k < 2; k++) {
+        lv_obj_t *row = k ? ui_RowColour : ui_RowTheme;
+        lv_obj_set_style_pad_ver(row, 10, 0);
+        lv_obj_t *m = k ? ui_SegColour : ui_SegTheme;
+        lv_obj_set_style_bg_opa(m, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_border_width(m, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_all(m, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_gap(m, 6, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(m, lv_color_hex(UI_C_SURFACE_HI), LV_PART_ITEMS);
+        lv_obj_set_style_bg_opa(m, LV_OPA_COVER, LV_PART_ITEMS);
+        lv_obj_set_style_border_color(m, lv_color_hex(UI_C_BORDER), LV_PART_ITEMS);
+        lv_obj_set_style_border_width(m, 1, LV_PART_ITEMS);
+        lv_obj_set_style_radius(m, UI_RADIUS_BTN, LV_PART_ITEMS);
+        lv_obj_set_style_shadow_width(m, 0, LV_PART_ITEMS);
+        lv_obj_set_style_text_color(m, lv_color_hex(UI_C_TEXT), LV_PART_ITEMS);
+        lv_obj_set_style_text_font(m, &lv_font_montserrat_14, LV_PART_ITEMS);
+        lv_obj_set_style_bg_color(m, lv_color_hex(UI_C_BORDER), LV_PART_ITEMS | LV_STATE_PRESSED);
+        lv_obj_set_style_bg_color(m, lv_color_hex(UI_C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(m, lv_color_hex(UI_C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(m, lv_color_hex(UI_C_ON_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_outline_width(m, 0, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+        uint16_t sel = k ? UI_ColourModeGet() : UI_ThemeGet();
+        lv_btnmatrix_set_btn_ctrl(m, sel, LV_BTNMATRIX_CTRL_CHECKED);
+    }
+    ui_style_text(ui_CapDisplay, &lv_font_montserrat_12, UI_C_TEXT_3);
+    ui_style_text(ui_CapSystem,  &lv_font_montserrat_12, UI_C_TEXT_3);
+    lv_obj_set_style_text_letter_space(ui_CapDisplay, 1, 0);
+    lv_obj_set_style_text_letter_space(ui_CapSystem, 1, 0);
+    ui_style_text(ui_LabelNightHint, &lv_font_montserrat_12, UI_C_TEXT_3);
+    ui_style_switch(ui_SwitchNightRow);
+    ui_style_switch(ui_SwitchTrailRow);
     ui_style_switch(ui_SwitchUnitsRow);
     ui_style_switch(ui_SwitchLabelsRow);
     ui_style_text(ui_LabelCoordsRow, &lv_font_montserrat_14, UI_C_TEXT_2);
@@ -373,29 +523,6 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_size(ui_Button7, 104, 44);
     ui_style_keyboard(ui_KeyboardCoord);
 
-    /* ---- bindings ---- */
-    lv_obj_add_event_cb(ui_Button4, ui_event_Button4, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_ButtonChangeWifi, ui_event_ButtonChangeWifi, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_Button8, ui_event_Button8, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_Button9, ui_event_Button9, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_SwitchUnitsRow, ui_event_SwitchUnits, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_SwitchLabelsRow, ui_event_Switch3, LV_EVENT_ALL, NULL);
-    /* Trail toggle event_cb removed — no GUI control for trail */
-    lv_obj_add_event_cb(ui_ButtonEditCoords, ui_event_Button3, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_TextLat, ui_event_TextLat, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_TextLon, ui_event_TextLon, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_Button5, ui_event_Button5, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_Button7, ui_event_Button7, LV_EVENT_ALL, NULL);
-    lv_keyboard_set_textarea(ui_KeyboardCoord, ui_TextLat);
-
-    /* ---- uic_ aliases now owned by the settings screen ---- */
-    uic_SwitchUnits   = ui_SwitchUnitsRow;
-    uic_SwitchTrail   = ui_SwitchTrailRow;
-    uic_LabelCoords   = ui_LabelCoordsRow;
-    uic_DialogCoord   = ui_DialogCoord;
-    uic_TextLat       = ui_TextLat;
-    uic_TextLon       = ui_TextLon;
-    uic_KeyboardCoord = ui_KeyboardCoord;
 }
 
 void ui_Screen3_screen_destroy(void)

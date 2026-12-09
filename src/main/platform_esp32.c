@@ -274,6 +274,15 @@ void platform_forget_opensky_creds(void)
     platform_storage_erase_key("opensky", "client_secret");
 }
 
+extern esp_err_t i2c_write_byte(uint8_t device_addr, uint8_t data);   /* main.c */
+
+void platform_set_backlight(uint8_t percent)
+{
+    if (percent > 100) percent = 100;
+    /* V1.3 scale is inverted: 0 = brightest, 244 = dimmest (245 = off) */
+    i2c_write_byte(0x30, (uint8_t)(244 - (percent * 244) / 100));
+}
+
 void platform_restart(void)
 {
     esp_restart();

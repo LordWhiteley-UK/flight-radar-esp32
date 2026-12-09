@@ -500,6 +500,8 @@ static lv_color_t ClimbColor(
 {
     /* Must match the legend in ui_Screen1.c */
     if (a->onGround)              return lv_color_hex(UI_C_GROUND);
+    if (UI_ColourModeGet() == UI_COLOUR_ALTITUDE)
+        return lv_color_hex(UI_AltitudeColour(a->predictedAltitude));
     if (a->verticalRate > 0.5f)   return lv_color_hex(UI_C_CLIMB);
     if (a->verticalRate < -0.5f)  return lv_color_hex(UI_C_DESCEND);
     return lv_color_hex(UI_C_LEVEL);

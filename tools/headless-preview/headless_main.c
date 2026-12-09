@@ -53,6 +53,10 @@ int main(int argc, char **argv) {
     static lv_disp_drv_t dd; lv_disp_drv_init(&dd); dd.hor_res = W; dd.ver_res = H; dd.flush_cb = flush_cb; dd.draw_buf = &db; lv_disp_drv_register(&dd);
     static lv_indev_drv_t id; lv_indev_drv_init(&id); id.type = LV_INDEV_TYPE_POINTER; id.read_cb = read_cb; lv_indev_drv_register(&id);
 
+    /* FT_THEME=0..3 and FT_COLOUR=0/1 pick the style for this render */
+    UI_ThemeLoad();
+    if (getenv("FT_THEME"))  UI_ThemeSet((uint8_t)atoi(getenv("FT_THEME")));
+    if (getenv("FT_COLOUR")) UI_ColourModeSet((uint8_t)atoi(getenv("FT_COLOUR")));
     ui_init();
     Radar_AttachToObject(uic_Imageradar);
     lv_obj_t *scr = screen == 2 ? ui_Screen2 : (screen == 3 || screen == 4) ? ui_Screen3 : ui_Screen1;
@@ -74,7 +78,8 @@ int main(int argc, char **argv) {
     Radar_ReconcileSelection(); UpdateSelectedAircraftUI(); Radar_Refresh();
     run_ms(1500);
     if (tap_x >= 0) { tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200); }
-    char p[512]; snprintf(p, sizeof p, "%s/screen%d%s.ppm", argv[2], screen, tap_x >= 0 ? "_tap" : ""); dump(p);
+    char p[512]; snprintf(p, sizeof p, "%s/screen%d%s%s%s.ppm", argv[2], screen, tap_x >= 0 ? "_tap" : "",
+                          getenv("FT_THEME") ? "_t" : "", getenv("FT_THEME") ? getenv("FT_THEME") : ""); dump(p);
     printf("%s\n", p);
     return 0;
 }

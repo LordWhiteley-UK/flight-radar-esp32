@@ -19,6 +19,27 @@ fi
 echo "Using $PORT"
 
 [ -f sdkconfig ] || idf.py set-target esp32s3   # first build in a fresh clone
+# Serial capture mode (used by the flash agent): if ../.agent/monitor_secs
+# exists, skip build/flash and log N seconds of UART output (board resets on
+# open), then decode any backtrace addresses against the current ELF.
+if [ -f ../.agent/monitor_secs ]; then
+  SECS=$(cat ../.agent/monitor_secs); rm -f ../.agent/monitor_secs
+  python - "$PORT" "$SECS" > ../.agent/serial.log <<'PY'
+import serial, sys, time
+s = serial.Serial(sys.argv[1], 115200, timeout=0.2)
+s.dtr = False; s.rts = True; time.sleep(0.1); s.rts = False      # pulse EN -> clean boot
+t = time.time()
+while time.time() - t < float(sys.argv[2]):
+    sys.stdout.buffer.write(s.read(4096)); sys.stdout.flush()
+PY
+  ADDRS=$(grep -aoE "0x4[0-9a-f]{7}" ../.agent/serial.log | sort -u | tr '\n' ' ')
+  if [ -n "$ADDRS" ]; then
+    echo "==== decoded ====" >> ../.agent/serial.log
+    xtensa-esp32s3-elf-addr2line -pfiaC -e build/lvgl_porting.elf $ADDRS >> ../.agent/serial.log 2>&1
+  fi
+  echo "Monitor done"; exit 0
+fi
+
 idf.py build
 if [ "$1" = "full" ]; then idf.py -p "$PORT" flash; else idf.py -p "$PORT" app-flash; fi
 echo "Flashed OK"

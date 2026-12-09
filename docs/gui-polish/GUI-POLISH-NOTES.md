@@ -1,6 +1,6 @@
 ---
 title: Flight Tracker GUI polish (overnight session)
-date: 2026-12-08
+date: 2026-12-09
 project: "[[flight-tracker-esp32]]"
 branch: gui-polish
 tags: [esp32, lvgl, flight-tracker, gui]
@@ -50,8 +50,32 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
 > [!warning] Build-flag side effects
 > `-O2` exposed a pre-existing `format-truncation` error in the Wi-Fi list (fixed by capping SSIDs at 32 characters). The headless preview now builds with the same `-Werror` flags as ESP-IDF, so this kind of error shows up before flashing.
 
+## Display styles, night mode and new options (09 Dec)
+
+![[themes_on_panel.jpg]]
+
+- **Four display styles**, chosen under *Settings → Display → Display style*:
+  - **Modern**: the default look.
+  - **Night**: green monochrome on black, with the backlight dimmed to 25%. Meaning is carried by brightness instead of hue.
+  - **Amber**: retro monochrome phosphor.
+  - **Daylight**: light surfaces for a bright room.
+- **Auto night mode**: switches to Night from 22:00 to 07:00 and back to your chosen style afterwards. It's checked every 30 s against the synced clock.
+- **Aircraft colours**: *Climb / descend* (as before) or **Altitude**, which uses 5 bands (<5k, 5–15k, 15–25k, 25–35k, >35k ft) plus Ground. The legend follows the mode.
+- **Selected aircraft trail** switch is back in Settings.
+- Settings is now **two columns**: *Display* and *System*.
+- Styles change **live, with no reboot**. The radar screen is rebuilt with the new palette, carrying over Wi-Fi, IP and dialog state. Settings and Wi-Fi restyle in place. Everything is stored in NVS (`ui/theme`, `ui/night`, `ui/colour`).
+- All colours live in `src/main/ui/ui_theme.c`. Adding a fifth style means adding one palette entry and a button label.
+
+> [!bug] Fixed while testing on the panel
+> - **Crash on live theme change.** `ui_Screen1_screen_destroy()` was nulling 12 widget pointers that belong to the Settings screen (left over from when the location dialog lived on the radar screen). It was only exposed once the radar screen got rebuilt at runtime. Found from a decoded serial backtrace.
+> - **Unlocked UI access:** the OpenSky parse, the "waiting" banner, position prediction and boot-time settings loading all touched LVGL or `gAircraft[]` without the lock (LVGL logged *"modifying dirty areas in render"*). All of these now run under the lock.
+
+> [!info] Backlight on this board
+> This is a **CrowPanel Advance 7" V1.3**. Its STC8 controller (I²C 0x30) takes **0 = brightest … 244 = dimmest, 245 = off**. The V1.2 values (0x05–0x10) do nothing on it. Verified with the webcam: 245 blanks the panel and 200 is visibly dim. `platform_set_backlight()` takes a percentage.
+
 ## Tools added
 - `flash.sh`: build plus app-flash. Auto-detects the CH340 port and never auto-picks `usbmodem*` (that's the Arduino UNO Q).
+- `flash.sh` serial-capture mode: if `.agent/monitor_secs` exists, it logs N seconds of UART output and decodes crash backtraces with `addr2line`.
 - `tools/flash-agent.sh`: lets Claude flash and photograph the panel unattended. Run it with `caffeinate -dims ./tools/flash-agent.sh` and stop it with Ctrl-C.
 - `tools/headless-preview/`: renders the real LVGL UI to PNG without the board.
 
@@ -61,4 +85,4 @@ Measured with LVGL's on-screen perf monitor, read through the webcam.
 ## Not done / ideas
 - Touch interactions (tap-select, steppers, settings) weren't exercised on hardware, because I can't touch the panel. Their code paths are unchanged apart from styling.
 - The OpenSky parse still writes `gAircraft[]` from the fetch task without the LVGL lock. This is pre-existing and could occasionally cause a one-frame glitch.
-- Possible next steps: a heading/track trail option in Settings, an altitude-coloured band, and a dimming schedule for night use.
+- Possible next steps: a configurable night window or a brightness slider, a fifth style (e.g. high-contrast or e-ink-like), and showing range rings in nautical miles as an option.

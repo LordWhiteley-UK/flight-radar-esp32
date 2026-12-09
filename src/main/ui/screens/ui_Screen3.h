@@ -12,6 +12,7 @@ extern "C" {
 
 // SCREEN: ui_Screen3
 extern void ui_Screen3_screen_init(void);
+extern void ui_Screen3_apply_style(void);
 extern void ui_Screen3_screen_destroy(void);
 extern lv_obj_t * ui_Screen3;
 extern void ui_event_Button4(lv_event_t * e);

@@ -193,7 +193,29 @@ void ui_Screen2_screen_init(void)
     lv_label_set_text(ui_Label8, "Flight Tracker");
     lv_obj_set_style_text_font(ui_Label8, &lv_font_montserrat_48, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    /* ---- house style (see ui_style.h) ---- */
+    ui_Screen2_apply_style();
+
+    lv_obj_add_event_cb(ui_ButtonConnect, ui_event_ButtonConnect, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_wifiPassword, ui_event_wifiPassword, LV_EVENT_ALL, NULL);
+    lv_keyboard_set_textarea(ui_Keyboard2, ui_wifiPassword);
+    lv_obj_add_event_cb(ui_Keyboard2, ui_event_Keyboard2, LV_EVENT_ALL, NULL);
+    uic_Panel3 = ui_Panel3;
+    uic_WifiHeader = ui_WifiHeader;
+    uic_ContainerSSIDs = ui_ContainerSSIDs;
+    uic_step1 = ui_step1;
+    uic_ButtonConnect = ui_ButtonConnect;
+    uic_wifiName = ui_wifiName;
+    uic_wifiStatus = ui_wifiStatus;
+    uic_wifiPassword = ui_wifiPassword;
+    uic_splash = ui_splash;
+
+}
+
+
+/* Applies the current palette; safe to call again on theme change. */
+void ui_Screen2_apply_style(void)
+{
+    if (!ui_Screen2) return;
     ui_style_screen(ui_Screen2);
     ui_style_card(ui_Panel3);
     ui_style_card(ui_Panel1);
@@ -213,20 +235,11 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_style_radius(ui_splash, 0, 0);
     ui_style_text(ui_Label8, &lv_font_montserrat_38, UI_C_TEXT);
 
-    lv_obj_add_event_cb(ui_ButtonConnect, ui_event_ButtonConnect, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(ui_wifiPassword, ui_event_wifiPassword, LV_EVENT_ALL, NULL);
-    lv_keyboard_set_textarea(ui_Keyboard2, ui_wifiPassword);
-    lv_obj_add_event_cb(ui_Keyboard2, ui_event_Keyboard2, LV_EVENT_ALL, NULL);
-    uic_Panel3 = ui_Panel3;
-    uic_WifiHeader = ui_WifiHeader;
-    uic_ContainerSSIDs = ui_ContainerSSIDs;
-    uic_step1 = ui_step1;
-    uic_ButtonConnect = ui_ButtonConnect;
-    uic_wifiName = ui_wifiName;
-    uic_wifiStatus = ui_wifiStatus;
-    uic_wifiPassword = ui_wifiPassword;
-    uic_splash = ui_splash;
-
+    /* scanned network buttons (created by PopulateWifiList) */
+    if (ui_ContainerSSIDs) {
+        uint32_t n = lv_obj_get_child_cnt(ui_ContainerSSIDs);
+        for (uint32_t i = 0; i < n; i++) ui_style_btn(lv_obj_get_child(ui_ContainerSSIDs, i), false);
+    }
 }
 
 void ui_Screen2_screen_destroy(void)

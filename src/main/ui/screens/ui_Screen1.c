@@ -412,14 +412,26 @@ void ui_Screen1_screen_init(void)
     lv_obj_set_flex_flow(ui_ContainerLegend, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(ui_ContainerLegend, 4, 0);
 
-    static const struct { const char *text; uint32_t color; } rows[4] = {
-        {"Climbing",   UI_C_CLIMB},
-        {"Descending", UI_C_DESCEND},
-        {"Level",      UI_C_LEVEL},
-        {"Ground",     UI_C_GROUND},
-    };
-    lv_obj_t *labels[4];
-    for (int k = 0; k < 4; k++) {
+    /* rows depend on the colour mode: climb state, or altitude bands */
+    struct { const char *text; uint32_t color; } rows[6];
+    int nrows;
+    if (UI_ColourModeGet() == UI_COLOUR_ALTITUDE) {
+        bool imp = GetUnitsImperial();
+        static const char *ft[5] = { "< 5k ft", "5-15k ft", "15-25k ft", "25-35k ft", "> 35k ft" };
+        static const char *km[5] = { "< 1.5 km", "1.5-4.5 km", "4.5-7.5 km", "7.5-10.5 km", "> 10.5 km" };
+        for (int k = 0; k < 5; k++) { rows[k].text = imp ? ft[4 - k] : km[4 - k]; rows[k].color = g_ui_pal->alt[4 - k]; }
+        rows[5].text = "Ground"; rows[5].color = UI_C_GROUND;
+        nrows = 6;
+    } else {
+        rows[0].text = "Climbing";   rows[0].color = UI_C_CLIMB;
+        rows[1].text = "Descending"; rows[1].color = UI_C_DESCEND;
+        rows[2].text = "Level";      rows[2].color = UI_C_LEVEL;
+        rows[3].text = "Ground";     rows[3].color = UI_C_GROUND;
+        nrows = 4;
+    }
+    lv_obj_set_style_pad_row(ui_ContainerLegend, nrows > 4 ? 2 : 4, 0);
+    lv_obj_t *labels[6] = { 0 };
+    for (int k = 0; k < nrows; k++) {
         lv_obj_t *row = s1_box(ui_ContainerLegend);
         lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
@@ -497,10 +509,9 @@ void ui_Screen1_screen_init(void)
     lv_obj_set_style_border_width(ui_Button1, 1, 0);
     lv_obj_set_style_radius(ui_Button1, UI_RADIUS_CARD, 0);
     lv_obj_set_style_shadow_width(ui_Button1, 0, 0);
-    /* gear sprite is baked white; recolour disabled (broken at 16-bit) */
-    lv_obj_set_style_bg_img_src(ui_Button1, &ui_img_settings_png, 0);
-    lv_obj_set_style_bg_img_recolor_opa(ui_Button1, LV_OPA_TRANSP, 0);
-    ui_LabelSettings = NULL;
+    /* themed gear glyph (the old PNG was baked white: invisible on Daylight) */
+    ui_LabelSettings = s1_label(ui_Button1, LV_SYMBOL_SETTINGS, &lv_font_montserrat_20, UI_C_TEXT);
+    lv_obj_center(ui_LabelSettings);
 
     /* --- status line: aircraft count | data age --- */
     ui_Container4 = s1_box(ui_PanelRight);
@@ -603,7 +614,7 @@ void ui_Screen1_screen_init(void)
     lv_obj_set_style_border_color(ui_DialogConfigReq, lv_color_hex(UI_C_ACCENT), 0);
     lv_obj_set_style_radius(ui_DialogConfigReq, UI_RADIUS_CARD, 0);
     lv_obj_set_style_shadow_width(ui_DialogConfigReq, 24, 0);
-    lv_obj_set_style_shadow_color(ui_DialogConfigReq, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_shadow_color(ui_DialogConfigReq, lv_color_hex(UI_C_BG), 0);
     lv_obj_set_style_shadow_opa(ui_DialogConfigReq, LV_OPA_60, 0);
     lv_obj_set_style_pad_all(ui_DialogConfigReq, 16, 0);
     lv_obj_set_flex_flow(ui_DialogConfigReq, LV_FLEX_FLOW_COLUMN);
@@ -653,6 +664,8 @@ void ui_Screen1_screen_init(void)
 void ui_Screen1_screen_destroy(void)
 {
     if(ui_Screen1) lv_obj_del(ui_Screen1);
+    /* NB: only NULL objects this screen owns. The coordinate dialog moved to
+       Screen3; nulling its pointers here crashed a live theme change. */
 
     // NULL screen variables
     ui_Screen1 = NULL;
@@ -785,20 +798,8 @@ void ui_Screen1_screen_destroy(void)
     ui_Label3 = NULL;
     ui_Label5 = NULL;
     uic_DialogCoord = NULL;
-    ui_DialogCoord = NULL;
-    ui_Container10 = NULL;
-    ui_Label16 = NULL;
-    ui_Container9 = NULL;
     uic_TextLat = NULL;
-    ui_TextLat = NULL;
     uic_TextLon = NULL;
-    ui_TextLon = NULL;
-    ui_Container7 = NULL;
-    ui_Button5 = NULL;
-    ui_Label27 = NULL;
-    ui_Button7 = NULL;
-    ui_Label28 = NULL;
     uic_KeyboardCoord = NULL;
-    ui_KeyboardCoord = NULL;
 
 }

@@ -88,6 +88,11 @@ void platform_forget_wifi_creds(void);
 /* Erase stored OpenSky API credentials. */
 void platform_forget_opensky_creds(void);
 
+/* Panel backlight, 0-100 %. ESP32: CrowPanel Advance V1.3 STC8 controller
+   at I2C 0x30 (0 = max ... 244 = min, 245 = off — verified on this board via
+   the webcam; V1.2's 0x05-0x10 scheme has no effect). Simulator: no-op. */
+void platform_set_backlight(uint8_t percent);
+
 /* ESP32: esp_restart(). Simulator: no-op (log) — the UI refreshes on next
    interaction. */
 void platform_restart(void);

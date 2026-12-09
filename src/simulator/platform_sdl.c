@@ -259,6 +259,8 @@ void platform_forget_opensky_creds(void)
     platform_storage_erase_key("opensky", "client_secret");
 }
 
+void platform_set_backlight(uint8_t percent) { (void)percent; }
+
 void platform_restart(void)
 {
     platform_log(PLAT_LOG_WARN, "SIM", "platform_restart (no-op in simulator)");

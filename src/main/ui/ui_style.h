@@ -12,35 +12,61 @@
 
 #include "lvgl.h"
 
-/* ---- surfaces ---- */
-#define UI_C_BG          0x060A12   /* screen background            */
-#define UI_C_SURFACE     0x0E1522   /* cards                        */
-#define UI_C_SURFACE_HI  0x162033   /* buttons / pressed            */
-#define UI_C_BORDER      0x1E2A3E   /* hairline card borders        */
+/* ---- runtime palette (see ui_theme.c for the four themes) ---- */
+typedef struct {
+    uint32_t bg, surface, surface_hi, border;          /* surfaces          */
+    uint32_t text, text2, text3;                       /* text              */
+    uint32_t accent, accent_press, on_accent;          /* interactive       */
+    uint32_t select, ok, err, danger_border, danger_bg;
+    uint32_t scope, scope_dim, scope_text;             /* radar             */
+    uint32_t climb, descend, level, ground;            /* aircraft state    */
+    uint32_t alt[5];                                   /* altitude bands    */
+} ui_palette_t;
 
-/* ---- text ---- */
-#define UI_C_TEXT        0xE6EDF5   /* primary values               */
-#define UI_C_TEXT_2      0x8A97AB   /* labels / secondary           */
-#define UI_C_TEXT_3      0x546178   /* captions / muted             */
+extern const ui_palette_t *g_ui_pal;
 
-/* ---- accents ---- */
-#define UI_C_ACCENT      0x38BDF8   /* interactive / clock          */
-#define UI_C_SELECT      0xFBBF24   /* selected aircraft (amber)    */
-#define UI_C_OK          0x34D399   /* connected / fresh data       */
-#define UI_C_WARN        0xFBBF24
-#define UI_C_ERR         0xF87171   /* disconnected / stale         */
+#define UI_C_BG            (g_ui_pal->bg)
+#define UI_C_SURFACE       (g_ui_pal->surface)
+#define UI_C_SURFACE_HI    (g_ui_pal->surface_hi)
+#define UI_C_BORDER        (g_ui_pal->border)
+#define UI_C_TEXT          (g_ui_pal->text)
+#define UI_C_TEXT_2        (g_ui_pal->text2)
+#define UI_C_TEXT_3        (g_ui_pal->text3)
+#define UI_C_ACCENT        (g_ui_pal->accent)
+#define UI_C_ACCENT_PRESS  (g_ui_pal->accent_press)
+#define UI_C_ON_ACCENT     (g_ui_pal->on_accent)
+#define UI_C_SELECT        (g_ui_pal->select)
+#define UI_C_OK            (g_ui_pal->ok)
+#define UI_C_WARN          (g_ui_pal->select)
+#define UI_C_ERR           (g_ui_pal->err)
+#define UI_C_DANGER_BORDER (g_ui_pal->danger_border)
+#define UI_C_DANGER_BG     (g_ui_pal->danger_bg)
+#define UI_C_SCOPE         (g_ui_pal->scope)
+#define UI_C_SCOPE_DIM     (g_ui_pal->scope_dim)
+#define UI_C_SCOPE_TEXT    (g_ui_pal->scope_text)
+#define UI_C_CLIMB         (g_ui_pal->climb)
+#define UI_C_DESCEND       (g_ui_pal->descend)
+#define UI_C_LEVEL         (g_ui_pal->level)
+#define UI_C_GROUND        (g_ui_pal->ground)
 
-/* ---- radar scope ---- */
-#define UI_C_SCOPE_BG    0x07130F   /* filled dial                  */
-#define UI_C_SCOPE       0x2FBF71   /* rings, sweep                 */
-#define UI_C_SCOPE_DIM   0x1C6B43   /* inner rings, grid            */
-#define UI_C_SCOPE_TEXT  0x6EE7A8   /* compass + range labels       */
+/* ---- themes / options (ui_theme.c) ---- */
+enum { UI_THEME_MODERN = 0, UI_THEME_NIGHT, UI_THEME_AMBER, UI_THEME_DAYLIGHT, UI_THEME_COUNT };
+enum { UI_COLOUR_CLIMB = 0, UI_COLOUR_ALTITUDE = 1 };
 
-/* ---- aircraft state (legend + glyphs + climb value) ---- */
-#define UI_C_CLIMB       0x4ADE80
-#define UI_C_DESCEND     0xF87171
-#define UI_C_LEVEL       0xE6EDF5
-#define UI_C_GROUND      0x6B7280
+#define UI_NIGHT_START_HOUR 22    /* auto-night window, local time */
+#define UI_NIGHT_END_HOUR    7
+
+void        UI_ThemeLoad(void);            /* read NVS; call before ui_init()          */
+void        UI_ThemeStartTimer(void);      /* auto-night check; call after ui_init()   */
+uint8_t     UI_ThemeGet(void);             /* user's chosen theme                      */
+uint8_t     UI_ThemeEffective(void);       /* what is shown (auto-night may override)  */
+void        UI_ThemeSet(uint8_t theme);    /* save + apply live                        */
+bool        UI_AutoNightGet(void);
+void        UI_AutoNightSet(bool on);
+uint8_t     UI_ColourModeGet(void);
+void        UI_ColourModeSet(uint8_t mode);
+const char *UI_ThemeName(uint8_t theme);
+uint32_t    UI_AltitudeColour(float altitude_m);   /* band colour for altitude mode */
 
 /* ---- geometry ---- */
 #define UI_RADIUS_CARD   8

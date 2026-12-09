@@ -588,27 +588,26 @@ static void radar_update_timer_cb(void *pvParameters)
                     minLat, maxLat, minLon, maxLon,
                     json, sizeof(json)))
             {
-                OpenSky_ParseAircraft(json);
-
-                AppState_RecordApiUpdate();
-
-                /* Hide the "waiting for API" banner after the first successful
-                   fetch — anything we get, even an empty list, means the
-                   network + credentials round-trip worked. */
-                static bool bannerHidden = false;
-                if (!bannerHidden) {
-                    AppState_HideWaitingBanner();
-                    bannerHidden = true;
-                }
-
-                /* Wait for the LVGL task: with a 0 ms timeout this almost always
-                   failed (the radar redraws every 30 ms), silently skipping the
-                   selection + info-panel refresh. */
+                /* Everything below touches gAircraft[] or LVGL objects, which the
+                   LVGL task reads every frame: do it all under the lock.
+                   (Previously the parse and the banner ran unlocked, which LVGL
+                   reported as "modifying dirty areas in render".) The parse only
+                   takes a few ms. A 0 ms timeout here used to fail almost always
+                   because the radar redraws every 30 ms. */
                 if (platform_lvgl_lock(1000))
                 {
-                    /* Reconcile FIRST: OpenSky_ParseAircraft rebuilt gAircraft[]
-                       from scratch, so re-find the selected ICAO24 before
-                       refreshing the info panel so the selection stays put. */
+                    OpenSky_ParseAircraft(json);
+                    AppState_RecordApiUpdate();
+
+                    /* hide the "waiting for API" banner after the first fetch */
+                    static bool bannerHidden = false;
+                    if (!bannerHidden) {
+                        AppState_HideWaitingBanner();
+                        bannerHidden = true;
+                    }
+
+                    /* Reconcile FIRST: the parse rebuilt gAircraft[] from scratch,
+                       so re-find the selected ICAO24 before refreshing the panel. */
                     Radar_ReconcileSelection();
                     UpdateSelectedAircraftUI();
                     Radar_Refresh();
@@ -625,10 +624,9 @@ static void RadarPredictTask(
 {
     while (1)
     {
-        Radar_PredictAircraft();
-
         if (platform_lvgl_lock(-1))
         {
+            Radar_PredictAircraft();   /* writes positions the renderer reads */
             Radar_Refresh();
             AppState_UpdateAgeLabel();
             platform_lvgl_unlock();
@@ -672,6 +670,7 @@ void app_main()
     // Lock the mutex due to the LVGL APIs are not thread-safe
     if (platform_lvgl_lock(-1))
     {
+        UI_ThemeLoad();          /* palette + backlight before anything is built */
         ui_init();
 
         /* Show the "waiting for API" banner immediately on boot. It will be
@@ -702,16 +701,23 @@ void app_main()
             -1.265500f,
             50.0f);
 
+        UI_ThemeStartTimer();    /* auto-night schedule */
+
         platform_lvgl_unlock();
     }
 
-    LoadUnits();
-    LoadTrail();
-    LoadRefreshInterval();
+    /* these update LVGL labels/switches, so they need the lock too */
+    if (platform_lvgl_lock(-1))
+    {
+        LoadUnits();
+        LoadTrail();
+        LoadRefreshInterval();
 
-    float lat = 50.881130f, lon = -1.265500f, range = 50.0f;
-    LoadRadarSettings(&lat, &lon, &range);
-    SetRadarSettings(lat, lon, range);
+        float lat = 50.881130f, lon = -1.265500f, range = 50.0f;
+        LoadRadarSettings(&lat, &lon, &range);
+        SetRadarSettings(lat, lon, range);
+        platform_lvgl_unlock();
+    }
 
     xTaskCreate(
         radar_update_timer_cb,
