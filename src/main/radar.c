@@ -227,20 +227,63 @@ void Radar_PredictAircraft(void)
     }
 }
 
+/* Sweep geometry, shared by the draw callback and the invalidation below. */
+#define SWEEP_STEP_DEG   3.0f
+#define GLOW_LINES       12
+#define GLOW_STEP_DEG    2.5f
+
+static void AreaGrow(lv_area_t *r, int px, int py)
+{
+    if (px < r->x1) r->x1 = px;
+    if (px > r->x2) r->x2 = px;
+    if (py < r->y1) r->y1 = py;
+    if (py > r->y2) r->y2 = py;
+}
+
+/* Grow `r` to cover the pie wedge [a0, a1] (math degrees, CCW, a1 > a0)
+   centred on (cx, cy) with radius `rad` (screen y grows downward). */
+static void WedgeBounds(int cx, int cy, int rad, float a0, float a1, lv_area_t *r)
+{
+    AreaGrow(r, cx, cy);
+    for (float a = a0; ; a += 5.0f)                 /* sample the arc every 5 deg */
+    {
+        if (a > a1) a = a1;
+        float t = a * 0.0174532925f;
+        AreaGrow(r, cx + (int)(cosf(t) * rad), cy - (int)(sinf(t) * rad));
+        if (a >= a1) break;
+    }
+}
+
 void Radar_SweepTick(void)
 {
-    sweepAngle -= 3.0f;
+    float prev = sweepAngle;
+    sweepAngle -= SWEEP_STEP_DEG;
+    if (sweepAngle < 0.0f) sweepAngle += 360.0f;
 
-    if (sweepAngle < 0.0f)
-    {
-        sweepAngle += 360.0f;
-    }
+    if (!radarObject) return;
 
-    if (radarObject)
-    {
-        lv_obj_invalidate(
-            radarObject);
+    /* Only redraw the wedge the sweep + afterglow moved through, not the
+       whole 460x460 scope: the old full invalidation every 30 ms held the
+       ESP32 at ~9 FPS / 92% CPU. */
+    lv_area_t c;
+    lv_obj_get_content_coords(radarObject, &c);
+    int w = c.x2 - c.x1, h = c.y2 - c.y1;
+    int cx = c.x1 + w / 2, cy = c.y1 + h / 2, rad = LV_MIN(w, h) / 2;
+
+    if (prev < sweepAngle) prev += 360.0f;                     /* wrapped past 0    */
+    float a0 = sweepAngle;                                     /* new leading arm   */
+    float a1 = prev + (GLOW_LINES - 1) * GLOW_STEP_DEG;        /* old tail of glow  */
+    lv_area_t r = { cx, cy, cx, cy };
+    if (a1 < 360.0f) {
+        WedgeBounds(cx, cy, rad, a0, a1, &r);
+    } else if (a0 >= 360.0f - 0.01f) {
+        WedgeBounds(cx, cy, rad, a0 - 360.0f, a1 - 360.0f, &r);
+    } else {                                                   /* crosses 0 deg     */
+        WedgeBounds(cx, cy, rad, a0, 360.0f, &r);
+        WedgeBounds(cx, cy, rad, 0.0f, a1 - 360.0f, &r);
     }
+    r.x1 -= 3; r.y1 -= 3; r.x2 += 3; r.y2 += 3;               /* AA + line width   */
+    lv_obj_invalidate_area(radarObject, &r);
 }
 
 static bool LatLonToRadar(
@@ -762,14 +805,8 @@ static void radar_draw_cb(
     int radius = LV_MIN(width, height) / 2;
     lv_point_t center = { .x = cx, .y = cy };
 
-    /* filled scope face (opaque fill = cheap on the ESP32) */
-    lv_draw_rect_dsc_t face;
-    lv_draw_rect_dsc_init(&face);
-    face.bg_color = lv_color_hex(UI_C_SCOPE_BG);
-    face.bg_opa   = LV_OPA_COVER;
-    face.radius   = LV_RADIUS_CIRCLE;
-    lv_area_t face_area = { cx - radius, cy - radius, cx + radius, cy + radius };
-    lv_draw_rect(draw_ctx, &face, &face_area);
+    /* (no filled scope face: its anti-aliased circular mask was one of the
+       most expensive parts of every frame and barely visible on the panel) */
 
     /* inner range rings: thin, dim, solid */
     lv_draw_arc_dsc_t arc;
@@ -789,11 +826,9 @@ static void radar_draw_cb(
     /* sweep: bright leading arm with a fading afterglow trailing behind it.
        sweepAngle decreases each tick (clockwise on screen with the
        cos/-sin mapping below), so the afterglow sits at larger angles. */
-    const int GLOW_LINES = 16;
-    const float GLOW_STEP = 2.0f;
     for (int i = GLOW_LINES - 1; i >= 0; i--)
     {
-        float angle = sweepAngle + i * GLOW_STEP;
+        float angle = sweepAngle + i * GLOW_STEP_DEG;
         if (angle >= 360.0f) angle -= 360.0f;
         float rad = angle * 0.0174532925f;
 
@@ -801,7 +836,7 @@ static void radar_draw_cb(
         lv_draw_line_dsc_init(&d);
         d.color = lv_color_hex(UI_C_SCOPE);
         d.width = (i == 0) ? 2 : 1;
-        d.opa   = (i == 0) ? 255 : (lv_opa_t)(110 - i * 6);
+        d.opa   = (i == 0) ? 255 : (lv_opa_t)(110 - i * 8);
 
         lv_point_t p1 = { cx, cy };
         lv_point_t p2 = { cx + (int)(cosf(rad) * (radius - 1)),
@@ -840,7 +875,7 @@ static void radar_draw_cb(
     static bool vis[MAX_AIRCRAFT];
     for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
     {
-        int px, py;
+        int px = 0, py = 0;
         vis[i] = gAircraft[i].valid && AircraftToRadar(&gAircraft[i], radius, &px, &py);
         sx[i] = cx + px; sy[i] = cy + py;
     }

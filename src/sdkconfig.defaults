@@ -31,3 +31,5 @@ CONFIG_LV_FONT_MONTSERRAT_48=y
 # Let mbedTLS allocate TLS buffers in PSRAM (fixes mbedtls_ssl_setup -0x7F00 / OOM)
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+# Speed: LVGL software rendering is ~1.5-2x faster at -O2 than the -Og debug default
+CONFIG_COMPILER_OPTIMIZATION_PERF=y

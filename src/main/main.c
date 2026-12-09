@@ -271,7 +271,7 @@ void PopulateWifiList(void)
         snprintf(
             text,
             sizeof(text),
-            "%s (%d dBm)",
+            "%.32s  (%d dBm)",          /* SSIDs are at most 32 chars */
             wifiNetworks[i].ssid,
             wifiNetworks[i].rssi);
 
@@ -634,7 +634,9 @@ static void RadarPredictTask(
             platform_lvgl_unlock();
         }
 
-        vTaskDelay(pdMS_TO_TICKS(250));
+        /* 1 s is plenty: at 50 km range an airliner moves ~1 px/s, and each
+           Radar_Refresh() redraws the whole 460x460 scope. */
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 

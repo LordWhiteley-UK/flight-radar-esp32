@@ -9,5 +9,5 @@ file(GLOB_RECURSE UI ${SRC}/main/ui/*.c)
 add_executable(headless headless_main.c ${SRC}/main/radar.c ${SRC}/main/opensky_client.c ${SRC}/main/app_state.c ${UI}
   ${SRC}/simulator/platform_sdl.c ${SRC}/simulator/replay.c ${SRC}/simulator/cjson/cJSON.c)
 target_include_directories(headless PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SRC}/main ${SRC}/main/ui ${SRC}/simulator ${SRC}/simulator/cjson)
-target_compile_options(headless PRIVATE -Wno-format -Wno-unused-function -Wno-unused-variable -Wno-attributes)
+target_compile_options(headless PRIVATE -Wall -Wextra -Werror=all -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-unused-parameter -Wno-sign-compare -Wno-format -Wno-attributes -Wno-missing-field-initializers)
 target_link_libraries(headless PRIVATE lvgl m)
