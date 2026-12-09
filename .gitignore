@@ -26,3 +26,4 @@ secrets.h
 
 # Logs
 *.log
+.agent/
