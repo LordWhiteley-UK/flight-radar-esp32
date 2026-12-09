@@ -225,7 +225,7 @@ void refreshUp(lv_event_t *e)
 	int s = GetRefreshInterval() + 2;
 	SetRefreshInterval(s);
 	if (uic_LabelRefresh) {
-		lv_label_set_text_fmt(uic_LabelRefresh, "Refresh: %ds", s);
+		lv_label_set_text_fmt(uic_LabelRefresh, "%d s", s);
 	}
 }
 
@@ -235,7 +235,7 @@ void refreshDown(lv_event_t *e)
 	int s = GetRefreshInterval() - 2;
 	SetRefreshInterval(s);
 	if (uic_LabelRefresh) {
-		lv_label_set_text_fmt(uic_LabelRefresh, "Refresh: %ds", s);
+		lv_label_set_text_fmt(uic_LabelRefresh, "%d s", s);
 	}
 }
 

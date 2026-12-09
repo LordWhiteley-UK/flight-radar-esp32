@@ -5,6 +5,7 @@
 
 #include "../ui.h"
 #include "main.h"   /* GetRadarRange, GetRefreshInterval */
+#include "../ui_style.h"
 
 #include <stdio.h>
 
@@ -117,6 +118,8 @@ lv_obj_t * ui_SwitchTrail = NULL;
 lv_obj_t * ui_ContainerCardClimb = NULL;
 lv_obj_t * ui_LabelClimbTitle = NULL;
 lv_obj_t * ui_LabelCraftClimb = NULL;
+lv_obj_t * ui_LabelCraftDist = NULL;     /* distance from receiver */
+lv_obj_t * ui_LabelCraftBearing = NULL;  /* bearing from receiver  */
 lv_obj_t * ui_ButtonRangeDown = NULL;
 lv_obj_t * ui_LabelRangeDown = NULL;
 lv_obj_t * ui_ButtonRangeUp = NULL;
@@ -280,457 +283,334 @@ void ui_event_ButtonRefreshDown(lv_event_t * e)
 
 // build funtions
 
+/* ---------- small style helpers (local to this screen) ---------- */
+
+static lv_obj_t *s1_box(lv_obj_t *parent)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+static lv_obj_t *s1_card(lv_obj_t *parent)
+{
+    lv_obj_t *o = s1_box(parent);
+    lv_obj_set_width(o, lv_pct(100));
+    lv_obj_set_height(o, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(o, lv_color_hex(UI_C_SURFACE), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(UI_C_BORDER), 0);
+    lv_obj_set_style_border_width(o, 1, 0);
+    lv_obj_set_style_radius(o, UI_RADIUS_CARD, 0);
+    lv_obj_set_style_pad_all(o, UI_PAD_CARD, 0);
+    return o;
+}
+
+static lv_obj_t *s1_label(lv_obj_t *parent, const char *txt, const lv_font_t *font, uint32_t color)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    return l;
+}
+
+/* small upper-case caption ("ALTITUDE", "RANGE") */
+static lv_obj_t *s1_caption(lv_obj_t *parent, const char *txt)
+{
+    lv_obj_t *l = s1_label(parent, txt, &lv_font_montserrat_12, UI_C_TEXT_3);
+    lv_obj_set_style_text_letter_space(l, 1, 0);
+    return l;
+}
+
+/* flat square stepper button with a centred glyph */
+static lv_obj_t *s1_step_btn(lv_obj_t *parent, const char *glyph, lv_obj_t **out_label)
+{
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_size(b, 36, 32);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_SURFACE_HI), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BORDER), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(UI_C_BORDER), 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_radius(b, UI_RADIUS_BTN, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, glyph);
+    lv_obj_center(l);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(UI_C_TEXT), 0);
+    if (out_label) *out_label = l;
+    return b;
+}
+
+/* one cell of the 2x2 data grid: caption above value. Returns the value label. */
+static lv_obj_t *s1_metric(lv_obj_t *grid, const char *caption, lv_obj_t **out_cell, lv_obj_t **out_caption)
+{
+    lv_obj_t *cell = s1_box(grid);
+    lv_obj_set_size(cell, lv_pct(48), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(cell, 1, 0);
+    lv_obj_t *cap = s1_caption(cell, caption);
+    lv_obj_t *val = s1_label(cell, "--", &lv_font_montserrat_20, UI_C_TEXT);  /* em dash */
+    if (out_cell) *out_cell = cell;
+    if (out_caption) *out_caption = cap;
+    return val;
+}
+
+/* label + [-] value [+] row inside the controls card */
+static lv_obj_t *s1_stepper_row(lv_obj_t *parent, const char *caption,
+                                lv_obj_t **btn_down, lv_obj_t **lbl_down,
+                                lv_obj_t **value,
+                                lv_obj_t **btn_up, lv_obj_t **lbl_up)
+{
+    lv_obj_t *row = s1_box(parent);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 6, 0);
+
+    lv_obj_t *cap = s1_caption(row, caption);
+    lv_obj_set_flex_grow(cap, 1);
+
+    *btn_down = s1_step_btn(row, LV_SYMBOL_MINUS, lbl_down);
+    *value = s1_label(row, "", &lv_font_montserrat_14, UI_C_TEXT);
+    lv_obj_set_width(*value, 52);
+    lv_obj_set_style_text_align(*value, LV_TEXT_ALIGN_CENTER, 0);
+    *btn_up = s1_step_btn(row, LV_SYMBOL_PLUS, lbl_up);
+    return row;
+}
+
 void ui_Screen1_screen_init(void)
 {
     ui_Screen1 = lv_obj_create(NULL);
     lv_obj_clear_flag(ui_Screen1, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(ui_Screen1, lv_color_hex(0x0A1024), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_Screen1, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(ui_Screen1, lv_color_hex(UI_C_BG), 0);
+    lv_obj_set_style_bg_opa(ui_Screen1, LV_OPA_COVER, 0);
 
-#define CARD(o) do { \
-        lv_obj_remove_style_all(o); \
-        lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE); \
-        ui_object_set_themeable_style_property(o, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_COLOR, _ui_theme_color_CardBG); \
-        ui_object_set_themeable_style_property(o, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_OPA, _ui_theme_alpha_CardBG); \
-    } while (0)
-#define GRAY(l) do { \
-        ui_object_set_themeable_style_property(l, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_TEXT_COLOR, _ui_theme_color_Gray); \
-        ui_object_set_themeable_style_property(l, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_TEXT_OPA, _ui_theme_alpha_Gray); \
-    } while (0)
-
-    /* ============ Radar hero (left, full screen height) ============ */
-    ui_PanelRadar = lv_obj_create(ui_Screen1);
-    lv_obj_remove_style_all(ui_PanelRadar);
-    lv_obj_set_width(ui_PanelRadar, 560);
-    lv_obj_set_height(ui_PanelRadar, 480);
-    lv_obj_set_x(ui_PanelRadar, 0);
-    lv_obj_set_y(ui_PanelRadar, 0);
+    /* ================= Radar (left, 560 x 480) ================= */
+    ui_PanelRadar = s1_box(ui_Screen1);
+    lv_obj_set_size(ui_PanelRadar, 560, 480);
     lv_obj_set_align(ui_PanelRadar, LV_ALIGN_TOP_LEFT);
-    lv_obj_clear_flag(ui_PanelRadar, LV_OBJ_FLAG_SCROLLABLE);
 
     ui_Imageradar = lv_img_create(ui_PanelRadar);
-    lv_obj_set_width(ui_Imageradar, 460);
-    lv_obj_set_height(ui_Imageradar, 460);
+    lv_obj_set_size(ui_Imageradar, 460, 460);
     lv_obj_set_align(ui_Imageradar, LV_ALIGN_CENTER);
     lv_obj_add_flag(ui_Imageradar, LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_clear_flag(ui_Imageradar, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Title + clock — top-left of the radar panel */
-    ui_RadarTitle = lv_label_create(ui_PanelRadar);
-    lv_obj_set_x(ui_RadarTitle, 2);
-    lv_obj_set_y(ui_RadarTitle, 12);
-    lv_label_set_text(ui_RadarTitle, "Flight Tracker");
-    lv_obj_set_style_text_color(ui_RadarTitle, lv_color_hex(0x7CFFB0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_RadarTitle, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    /* Trail toggle button removed — the trail is now controlled by the
-       right-rail switch (ui_SwitchTrailRowMain) only. The radar-panel
-       toggle button was used to also gate the speed vector, which has
-       been removed. */
-
-    ui_LabelClock = lv_label_create(ui_PanelRadar);
-    lv_obj_set_x(ui_LabelClock, 2);
-    lv_obj_set_y(ui_LabelClock, 36);
-    lv_label_set_text(ui_LabelClock, "--:--");
-    lv_obj_set_style_text_color(ui_LabelClock, lv_color_hex(0x4E4FE0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_LabelClock, &lv_font_montserrat_26, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    /* Loc — bottom-left of the radar panel */
-    ui_RadarLoc = lv_label_create(ui_PanelRadar);
-    lv_obj_set_x(ui_RadarLoc, 12);
-    lv_obj_set_y(ui_RadarLoc, -8);
-    lv_obj_set_align(ui_RadarLoc, LV_ALIGN_BOTTOM_LEFT);
-    char loc_buf[48]; /* snprintf, not set_text_fmt: LVGL printf has no %f */
-    snprintf(loc_buf, sizeof(loc_buf), "Loc: %.4f, %.4f",
-             (double)GetRadarLat(), (double)GetRadarLon());
-    lv_label_set_text(ui_RadarLoc, loc_buf);
-    lv_obj_set_style_text_color(ui_RadarLoc, lv_color_hex(0xA8A8A8), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_RadarLoc, &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    /* API-age readout is created later, once ui_PanelRight exists
-       (see the Settings-row block below). */
-
-    /* Waiting banner — shown on startup, hidden after the first successful
-       OpenSky fetch. Centred on the radar panel. */
-    ui_LabelWaitingBanner = lv_label_create(ui_PanelRadar);
-    lv_obj_set_align(ui_LabelWaitingBanner, LV_ALIGN_CENTER);
-    lv_obj_set_y(ui_LabelWaitingBanner, -20);
-    lv_label_set_text(ui_LabelWaitingBanner, "Waiting for OpenSky API...");
-    lv_obj_set_style_text_color(ui_LabelWaitingBanner, lv_color_hex(0xFFD66E), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_LabelWaitingBanner, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(ui_LabelWaitingBanner, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    /* hidden by default; AppState_ShowWaitingBanner() flips it on at boot
-       and AppState_HideWaitingBanner() flips it off after the first fetch */
-
-    /* Colour key — anchored top-right of the radar panel (above the dial),
-       stacked title + 4 colour/label rows. Tells the user what each plane
-       colour means. */
-    ui_ContainerLegend = lv_obj_create(ui_PanelRadar);
-    lv_obj_remove_style_all(ui_ContainerLegend);
-    lv_obj_set_align(ui_ContainerLegend, LV_ALIGN_TOP_RIGHT);
-    lv_obj_set_x(ui_ContainerLegend, -8);
-    lv_obj_set_y(ui_ContainerLegend, 8);
+    /* Legend — top-left corner, outside the dial */
+    ui_ContainerLegend = s1_box(ui_PanelRadar);
+    lv_obj_set_pos(ui_ContainerLegend, 12, 12);
     lv_obj_set_size(ui_ContainerLegend, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(ui_ContainerLegend, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(ui_ContainerLegend, 2, 0);
+    lv_obj_set_style_pad_row(ui_ContainerLegend, 4, 0);
 
-    /* Each row: tiny coloured square + state name. */
     static const struct { const char *text; uint32_t color; } rows[4] = {
-        {"Climbing",    0x00E000},   /* green */
-        {"Descending",  0xE02020},   /* red */
-        {"Level flight",0xFFFFFF},   /* white */
-        {"Ground",      0x808080},   /* grey */
+        {"Climbing",   UI_C_CLIMB},
+        {"Descending", UI_C_DESCEND},
+        {"Level",      UI_C_LEVEL},
+        {"Ground",     UI_C_GROUND},
     };
-    lv_obj_t *labels[4] = {NULL, NULL, NULL, NULL};
+    lv_obj_t *labels[4];
     for (int k = 0; k < 4; k++) {
-        lv_obj_t *row = lv_obj_create(ui_ContainerLegend);
-        lv_obj_remove_style_all(row);
+        lv_obj_t *row = s1_box(ui_ContainerLegend);
         lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(row, 6, 0);
 
-        lv_obj_t *swatch = lv_obj_create(row);
-        lv_obj_remove_style_all(swatch);
-        lv_obj_set_size(swatch, 12, 12);
-        lv_obj_set_style_bg_color(swatch, lv_color_hex(rows[k].color), 0);
-        lv_obj_set_style_bg_opa(swatch, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_color(swatch, lv_color_hex(0x404040), 0);
-        lv_obj_set_style_border_width(swatch, 1, 0);
+        lv_obj_t *dot = s1_box(row);
+        lv_obj_set_size(dot, 8, 8);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(dot, lv_color_hex(rows[k].color), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
 
-        labels[k] = lv_label_create(row);
-        lv_label_set_text(labels[k], rows[k].text);
-        lv_obj_set_style_text_color(labels[k], lv_color_hex(rows[k].color), 0);
-        lv_obj_set_style_text_font(labels[k], &lv_font_montserrat_12, 0);
+        labels[k] = s1_label(row, rows[k].text, &lv_font_montserrat_12, UI_C_TEXT_2);
     }
     ui_LegendClimb   = labels[0];
     ui_LegendDescend = labels[1];
     ui_LegendLevel   = labels[2];
     ui_LegendGround  = labels[3];
 
-    /* ============ Right rail: status + selected craft + controls ============ */
-    ui_PanelRight = lv_obj_create(ui_Screen1);
-    lv_obj_remove_style_all(ui_PanelRight);
-    lv_obj_set_width(ui_PanelRight, 240);
-    lv_obj_set_height(ui_PanelRight, 480);
+    /* Receiver location — bottom-left corner */
+    ui_RadarLoc = lv_label_create(ui_PanelRadar);
+    lv_obj_set_align(ui_RadarLoc, LV_ALIGN_BOTTOM_LEFT);
+    lv_obj_set_pos(ui_RadarLoc, 12, -10);
+    char loc_buf[48]; /* snprintf, not set_text_fmt: LVGL printf has no %f */
+    snprintf(loc_buf, sizeof(loc_buf), "%.4f, %.4f",
+             (double)GetRadarLat(), (double)GetRadarLon());
+    lv_label_set_text(ui_RadarLoc, loc_buf);
+    lv_obj_set_style_text_font(ui_RadarLoc, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(ui_RadarLoc, lv_color_hex(UI_C_TEXT_3), 0);
+
+    /* Waiting banner — centred pill, hidden until AppState_ShowWaitingBanner() */
+    ui_LabelWaitingBanner = lv_label_create(ui_PanelRadar);
+    lv_obj_set_align(ui_LabelWaitingBanner, LV_ALIGN_CENTER);
+    lv_obj_set_y(ui_LabelWaitingBanner, 130);
+    lv_label_set_text(ui_LabelWaitingBanner, LV_SYMBOL_REFRESH "  Waiting for OpenSky data");
+    lv_obj_set_style_text_font(ui_LabelWaitingBanner, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(ui_LabelWaitingBanner, lv_color_hex(UI_C_TEXT), 0);
+    lv_obj_set_style_bg_color(ui_LabelWaitingBanner, lv_color_hex(UI_C_SURFACE), 0);
+    lv_obj_set_style_bg_opa(ui_LabelWaitingBanner, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ui_LabelWaitingBanner, lv_color_hex(UI_C_BORDER), 0);
+    lv_obj_set_style_border_width(ui_LabelWaitingBanner, 1, 0);
+    lv_obj_set_style_radius(ui_LabelWaitingBanner, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_pad_hor(ui_LabelWaitingBanner, 16, 0);
+    lv_obj_set_style_pad_ver(ui_LabelWaitingBanner, 8, 0);
+    lv_obj_add_flag(ui_LabelWaitingBanner, LV_OBJ_FLAG_HIDDEN);
+
+    /* ================= Right panel (240 x 480) ================= */
+    ui_PanelRight = s1_box(ui_Screen1);
+    lv_obj_set_size(ui_PanelRight, 240, 480);
     lv_obj_set_align(ui_PanelRight, LV_ALIGN_TOP_RIGHT);
     lv_obj_set_flex_flow(ui_PanelRight, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(ui_PanelRight, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    /* Right rail is taller than its 480 px container once all cards +
-       range/refresh/wifi/ip/trail/settings rows are stacked (≈ 556 px
-       total). Enable vertical scrolling so the Settings button at the
-       bottom stays reachable — without this the button is drawn off the
-       bottom edge of the screen and is invisible / untappable. */
-    lv_obj_add_flag(ui_PanelRight, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_pad_left(ui_PanelRight, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_right(ui_PanelRight, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_top(ui_PanelRight, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_bottom(ui_PanelRight, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_row(ui_PanelRight, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_all(ui_PanelRight, 10, 0);
+    lv_obj_set_style_pad_left(ui_PanelRight, 0, 0);
+    lv_obj_set_style_pad_row(ui_PanelRight, 8, 0);
 
-    /* aircraft count + "aircraft nearby" — top of rail */
-    ui_ContainerSettings = lv_obj_create(ui_PanelRight);
-    lv_obj_remove_style_all(ui_ContainerSettings);
-    lv_obj_set_width(ui_ContainerSettings, lv_pct(100));
-    lv_obj_set_height(ui_ContainerSettings, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(ui_ContainerSettings, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(ui_ContainerSettings, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(ui_ContainerSettings, 8, 0);
+    /* --- header: title + clock | settings button --- */
+    ui_ContainerSettings = s1_box(ui_PanelRight);
+    lv_obj_set_size(ui_ContainerSettings, lv_pct(100), LV_SIZE_CONTENT);
+
+    ui_RadarTitle = s1_caption(ui_ContainerSettings, "FLIGHT TRACKER");
+    lv_obj_set_style_text_letter_space(ui_RadarTitle, 2, 0);
+    lv_obj_set_style_text_color(ui_RadarTitle, lv_color_hex(UI_C_TEXT_2), 0);
+
+    ui_LabelClock = s1_label(ui_ContainerSettings, "--:--", &lv_font_montserrat_28, UI_C_TEXT);
+    lv_obj_set_y(ui_LabelClock, 16);
+
     ui_Button1 = lv_btn_create(ui_ContainerSettings);
-    lv_obj_set_width(ui_Button1, 32); lv_obj_set_height(ui_Button1, 32);
-    lv_obj_add_flag(ui_Button1, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    lv_obj_set_size(ui_Button1, 40, 40);
+    lv_obj_set_align(ui_Button1, LV_ALIGN_RIGHT_MID);
     lv_obj_clear_flag(ui_Button1, LV_OBJ_FLAG_SCROLLABLE);
-    /* Override the default button theme so the gear is visible. The
-       theme's default colour_grey bg + 3-px shadow makes a tiny 32x32
-       icon disappear; clear the theme styles and give it a flat dark
-       bg matching the surrounding rail. The gear sprite itself is
-       baked-white (see comment above). */
-    lv_obj_set_style_bg_color(ui_Button1, lv_color_hex(0x1B2147), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(ui_Button1, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_shadow_width(ui_Button1, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    /* Settings gear icon. The sprite is baked as a pure-white silhouette
-       at build time — see ui_img_settings_png.c. Recolour is disabled
-       because LVGL's recolor formula is broken at LV_COLOR_DEPTH == 16. */
+    lv_obj_set_style_bg_color(ui_Button1, lv_color_hex(UI_C_SURFACE), 0);
+    lv_obj_set_style_bg_color(ui_Button1, lv_color_hex(UI_C_SURFACE_HI), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(ui_Button1, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ui_Button1, lv_color_hex(UI_C_BORDER), 0);
+    lv_obj_set_style_border_width(ui_Button1, 1, 0);
+    lv_obj_set_style_radius(ui_Button1, UI_RADIUS_CARD, 0);
+    lv_obj_set_style_shadow_width(ui_Button1, 0, 0);
+    /* gear sprite is baked white; recolour disabled (broken at 16-bit) */
     lv_obj_set_style_bg_img_src(ui_Button1, &ui_img_settings_png, 0);
     lv_obj_set_style_bg_img_recolor_opa(ui_Button1, LV_OPA_TRANSP, 0);
-    ui_LabelSettings = lv_label_create(ui_ContainerSettings);
-    lv_label_set_text(ui_LabelSettings, "Settings");
-    lv_obj_set_style_text_color(ui_LabelSettings, lv_color_hex(0x7CFFB0), 0);
-    lv_obj_set_style_text_font(ui_LabelSettings, &lv_font_montserrat_14, 0);
-    ui_Container4 = lv_obj_create(ui_PanelRight);
-    CARD(ui_Container4);
-    lv_obj_set_width(ui_Container4, lv_pct(100));
-    lv_obj_set_height(ui_Container4, LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_top(ui_Container4, 4, 0);
-    lv_obj_set_style_pad_bottom(ui_Container4, 4, 0);
-    ui_LabelPlaneCount = lv_label_create(ui_Container4);
-    lv_obj_set_align(ui_LabelPlaneCount, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_LabelPlaneCount, "0 aircraft nearby");
-    lv_obj_set_style_text_color(ui_LabelPlaneCount, lv_color_hex(0x08FF00), 0);
-    lv_obj_set_style_text_font(ui_LabelPlaneCount, &lv_font_montserrat_14, 0);
+    ui_LabelSettings = NULL;
 
-    /* big callsign */
-    ui_ContainerCard4 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard4);
-    lv_obj_set_width(ui_ContainerCard4, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard4, 48);
-    ui_Label17 = lv_label_create(ui_ContainerCard4);
-    lv_obj_set_x(ui_Label17, 10); lv_obj_set_y(ui_Label17, 2);
-    lv_label_set_text(ui_Label17, "Callsign");
-    lv_obj_set_style_text_font(ui_Label17, &lv_font_montserrat_12, 0); GRAY(ui_Label17);
-    ui_LabelCraftName = lv_label_create(ui_ContainerCard4);
-    lv_obj_set_align(ui_LabelCraftName, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftName, 10); lv_obj_set_y(ui_LabelCraftName, -2);
-    lv_label_set_text(ui_LabelCraftName, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftName, lv_color_hex(0xF98A00), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftName, &lv_font_montserrat_20, 0);
+    /* --- status line: aircraft count | data age --- */
+    ui_Container4 = s1_box(ui_PanelRight);
+    lv_obj_set_size(ui_Container4, lv_pct(100), LV_SIZE_CONTENT);
+    ui_LabelPlaneCount = s1_label(ui_Container4, "0 aircraft", &lv_font_montserrat_12, UI_C_TEXT_2);
+    lv_obj_set_align(ui_LabelPlaneCount, LV_ALIGN_LEFT_MID);
+    ui_LabelAPIRefreshBig = s1_label(ui_Container4, "--", &lv_font_montserrat_12, UI_C_OK);
+    lv_obj_set_align(ui_LabelAPIRefreshBig, LV_ALIGN_RIGHT_MID);
 
-    /* origin */
-    ui_ContainerCard7 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard7);
-    lv_obj_set_width(ui_ContainerCard7, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard7, 44);
-    ui_Label20 = lv_label_create(ui_ContainerCard7);
-    lv_obj_set_x(ui_Label20, 10); lv_obj_set_y(ui_Label20, 2);
-    lv_label_set_text(ui_Label20, "Origin");
-    lv_obj_set_style_text_font(ui_Label20, &lv_font_montserrat_12, 0); GRAY(ui_Label20);
-    ui_LabelCraftOrigin = lv_label_create(ui_ContainerCard7);
-    lv_obj_set_align(ui_LabelCraftOrigin, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftOrigin, 10); lv_obj_set_y(ui_LabelCraftOrigin, -2);
-    lv_label_set_text(ui_LabelCraftOrigin, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftOrigin, lv_color_hex(0x00A4F9), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftOrigin, &lv_font_montserrat_16, 0);
+    /* --- selected aircraft card --- */
+    ui_ContainerCard4 = s1_card(ui_PanelRight);
+    lv_obj_set_flex_flow(ui_ContainerCard4, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(ui_ContainerCard4, 0, 0);
 
-    /* altitude (climb-coloured) */
-    ui_ContainerCard5 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard5);
-    lv_obj_set_width(ui_ContainerCard5, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard5, 40);
-    ui_Label18 = lv_label_create(ui_ContainerCard5);
-    lv_obj_set_x(ui_Label18, 10); lv_obj_set_y(ui_Label18, 2);
-    lv_label_set_text(ui_Label18, "Altitude");
-    lv_obj_set_style_text_font(ui_Label18, &lv_font_montserrat_12, 0); GRAY(ui_Label18);
-    ui_LabelCraftAlt = lv_label_create(ui_ContainerCard5);
-    lv_obj_set_align(ui_LabelCraftAlt, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftAlt, 10); lv_obj_set_y(ui_LabelCraftAlt, -2);
-    lv_label_set_text(ui_LabelCraftAlt, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftAlt, lv_color_hex(0x00F912), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftAlt, &lv_font_montserrat_16, 0);
+    ui_Label17 = s1_caption(ui_ContainerCard4, "SELECTED");
+    ui_LabelCraftName = s1_label(ui_ContainerCard4, "--", &lv_font_montserrat_28, UI_C_SELECT);
+    ui_LabelCraftOrigin = s1_label(ui_ContainerCard4, "Tap an aircraft", &lv_font_montserrat_14, UI_C_TEXT_2);
+    lv_obj_set_width(ui_LabelCraftOrigin, lv_pct(100));
+    lv_label_set_long_mode(ui_LabelCraftOrigin, LV_LABEL_LONG_DOT);
 
-    /* speed */
-    ui_ContainerCard6 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard6);
-    lv_obj_set_width(ui_ContainerCard6, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard6, 40);
-    ui_Label19 = lv_label_create(ui_ContainerCard6);
-    lv_obj_set_x(ui_Label19, 10); lv_obj_set_y(ui_Label19, 2);
-    lv_label_set_text(ui_Label19, "Speed");
-    lv_obj_set_style_text_font(ui_Label19, &lv_font_montserrat_12, 0); GRAY(ui_Label19);
-    ui_LabelCraftSpeed = lv_label_create(ui_ContainerCard6);
-    lv_obj_set_align(ui_LabelCraftSpeed, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftSpeed, 10); lv_obj_set_y(ui_LabelCraftSpeed, -2);
-    lv_label_set_text(ui_LabelCraftSpeed, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftSpeed, lv_color_hex(0xDDF900), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftSpeed, &lv_font_montserrat_16, 0);
+    /* divider */
+    lv_obj_t *div_wrap = s1_box(ui_ContainerCard4);   /* LVGL 8 has no margins */
+    lv_obj_set_size(div_wrap, lv_pct(100), 17);
+    lv_obj_t *div = s1_box(div_wrap);
+    lv_obj_set_size(div, lv_pct(100), 1);
+    lv_obj_center(div);
+    lv_obj_set_style_bg_color(div, lv_color_hex(UI_C_BORDER), 0);
+    lv_obj_set_style_bg_opa(div, LV_OPA_COVER, 0);
 
-    /* heading */
-    ui_ContainerCard10 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard10);
-    lv_obj_set_width(ui_ContainerCard10, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard10, 40);
-    ui_Label26 = lv_label_create(ui_ContainerCard10);
-    lv_obj_set_x(ui_Label26, 10); lv_obj_set_y(ui_Label26, 2);
-    lv_label_set_text(ui_Label26, "Heading");
-    lv_obj_set_style_text_font(ui_Label26, &lv_font_montserrat_12, 0); GRAY(ui_Label26);
-    ui_LabelCraftHeading = lv_label_create(ui_ContainerCard10);
-    lv_obj_set_align(ui_LabelCraftHeading, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftHeading, 10); lv_obj_set_y(ui_LabelCraftHeading, -2);
-    lv_label_set_text(ui_LabelCraftHeading, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftHeading, lv_color_hex(0x00A4F9), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftHeading, &lv_font_montserrat_16, 0);
+    lv_obj_t *grid = s1_box(ui_ContainerCard4);
+    lv_obj_set_size(grid, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(grid, 10, 0);
 
-    /* climb */
-    ui_ContainerCardClimb = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCardClimb);
-    lv_obj_set_width(ui_ContainerCardClimb, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCardClimb, 40);
-    ui_LabelClimbTitle = lv_label_create(ui_ContainerCardClimb);
-    lv_obj_set_x(ui_LabelClimbTitle, 10); lv_obj_set_y(ui_LabelClimbTitle, 2);
-    lv_label_set_text(ui_LabelClimbTitle, "Climb");
-    lv_obj_set_style_text_font(ui_LabelClimbTitle, &lv_font_montserrat_12, 0); GRAY(ui_LabelClimbTitle);
-    ui_LabelCraftClimb = lv_label_create(ui_ContainerCardClimb);
-    lv_obj_set_align(ui_LabelCraftClimb, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftClimb, 10); lv_obj_set_y(ui_LabelCraftClimb, -2);
-    lv_label_set_text(ui_LabelCraftClimb, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftClimb, lv_color_hex(0x00A4F9), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftClimb, &lv_font_montserrat_16, 0);
+    ui_LabelCraftAlt     = s1_metric(grid, "ALTITUDE", &ui_ContainerCard5, &ui_Label18);
+    ui_LabelCraftSpeed   = s1_metric(grid, "SPEED",    &ui_ContainerCard6, &ui_Label19);
+    ui_LabelCraftHeading = s1_metric(grid, "HEADING",  &ui_ContainerCard10, &ui_Label26);
+    ui_LabelCraftClimb   = s1_metric(grid, "VERT RATE",&ui_ContainerCardClimb, &ui_LabelClimbTitle);
+    ui_LabelCraftDist    = s1_metric(grid, "DISTANCE", NULL, NULL);
+    ui_LabelCraftBearing = s1_metric(grid, "BEARING",  NULL, NULL);
+    ui_ContainerCard7 = NULL; ui_Label20 = NULL;
 
-    /* Range cluster — label "Range: 50 km" + [-] [+] in the rail */
-    ui_ContainerRange = lv_obj_create(ui_PanelRight);
-    lv_obj_remove_style_all(ui_ContainerRange);
-    lv_obj_set_width(ui_ContainerRange, lv_pct(100));
-    lv_obj_set_height(ui_ContainerRange, 30);
-    lv_obj_set_flex_flow(ui_ContainerRange, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(ui_ContainerRange, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(ui_ContainerRange, 6, 0);
-
-    ui_ButtonRangeDown = lv_btn_create(ui_ContainerRange);
-    lv_obj_set_width(ui_ButtonRangeDown, 32);
-    lv_obj_set_height(ui_ButtonRangeDown, 32);
-    lv_obj_add_flag(ui_ButtonRangeDown, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-    lv_obj_clear_flag(ui_ButtonRangeDown, LV_OBJ_FLAG_SCROLLABLE);
-    ui_LabelRangeDown = lv_label_create(ui_ButtonRangeDown);
-    lv_obj_set_align(ui_LabelRangeDown, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_LabelRangeDown, "-");
-    lv_obj_set_style_text_font(ui_LabelRangeDown, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    ui_Label29 = lv_label_create(ui_ContainerRange);
-    lv_label_set_text_fmt(ui_Label29, "Range: %d km", (int)GetRadarRange());
-    lv_obj_set_style_text_color(ui_Label29, lv_color_hex(0x7CFFB0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_Label29, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    ui_ButtonRangeUp = lv_btn_create(ui_ContainerRange);
-    lv_obj_set_width(ui_ButtonRangeUp, 32);
-    lv_obj_set_height(ui_ButtonRangeUp, 32);
-    lv_obj_add_flag(ui_ButtonRangeUp, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-    lv_obj_clear_flag(ui_ButtonRangeUp, LV_OBJ_FLAG_SCROLLABLE);
-    ui_LabelRangeUp = lv_label_create(ui_ButtonRangeUp);
-    lv_obj_set_align(ui_LabelRangeUp, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_LabelRangeUp, "+");
-    lv_obj_set_style_text_font(ui_LabelRangeUp, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    /* Refresh cluster — label "Refresh: 22s" + [-] [+] */
-    ui_ContainerRefresh = lv_obj_create(ui_PanelRight);
-    lv_obj_remove_style_all(ui_ContainerRefresh);
-    lv_obj_set_width(ui_ContainerRefresh, lv_pct(100));
-    lv_obj_set_height(ui_ContainerRefresh, 30);
-    lv_obj_set_flex_flow(ui_ContainerRefresh, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(ui_ContainerRefresh, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(ui_ContainerRefresh, 6, 0);
-
-    ui_ButtonRefreshDown = lv_btn_create(ui_ContainerRefresh);
-    lv_obj_set_width(ui_ButtonRefreshDown, 32);
-    lv_obj_set_height(ui_ButtonRefreshDown, 32);
-    lv_obj_add_flag(ui_ButtonRefreshDown, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-    lv_obj_clear_flag(ui_ButtonRefreshDown, LV_OBJ_FLAG_SCROLLABLE);
-    ui_LabelRefreshDown = lv_label_create(ui_ButtonRefreshDown);
-    lv_obj_set_align(ui_LabelRefreshDown, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_LabelRefreshDown, "-");
-    lv_obj_set_style_text_font(ui_LabelRefreshDown, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    ui_LabelRefresh = lv_label_create(ui_ContainerRefresh);
-    lv_label_set_text_fmt(ui_LabelRefresh, "Refresh: %ds", GetRefreshInterval());
-    lv_obj_set_style_text_color(ui_LabelRefresh, lv_color_hex(0x7CFFB0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_LabelRefresh, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    ui_ButtonRefreshUp = lv_btn_create(ui_ContainerRefresh);
-    lv_obj_set_width(ui_ButtonRefreshUp, 32);
-    lv_obj_set_height(ui_ButtonRefreshUp, 32);
-    lv_obj_add_flag(ui_ButtonRefreshUp, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-    lv_obj_clear_flag(ui_ButtonRefreshUp, LV_OBJ_FLAG_SCROLLABLE);
-    ui_LabelRefreshUp = lv_label_create(ui_ButtonRefreshUp);
-    lv_obj_set_align(ui_LabelRefreshUp, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_LabelRefreshUp, "+");
-    lv_obj_set_style_text_font(ui_LabelRefreshUp, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    /* WiFi row — connection + ssid */
-    ui_Container1 = lv_obj_create(ui_PanelRight);
-    lv_obj_remove_style_all(ui_Container1);
-    lv_obj_set_width(ui_Container1, lv_pct(100));
-    lv_obj_set_height(ui_Container1, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(ui_Container1, LV_FLEX_FLOW_COLUMN);
-    ui_Label2 = lv_label_create(ui_Container1);
-    lv_label_set_text(ui_Label2, "Disconnected:");
-    lv_obj_set_style_text_color(ui_Label2, lv_color_hex(0xFF2E2E), 0);
-    lv_obj_set_style_text_font(ui_Label2, &lv_font_montserrat_12, 0);
-    ui_LabelWifiName = lv_label_create(ui_Container1);
-    lv_label_set_text(ui_LabelWifiName, "No WiFi");
-    lv_obj_set_style_text_font(ui_LabelWifiName, &lv_font_montserrat_14, 0);
-
-    /* IP row */
-    ui_Container2 = lv_obj_create(ui_PanelRight);
-    lv_obj_remove_style_all(ui_Container2);
-    lv_obj_set_width(ui_Container2, lv_pct(100));
-    lv_obj_set_height(ui_Container2, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(ui_Container2, LV_FLEX_FLOW_COLUMN);
-    ui_LabelIP = lv_label_create(ui_Container2);
-    lv_label_set_text(ui_LabelIP, "IP:");
-    lv_obj_set_style_text_color(ui_LabelIP, lv_color_hex(0xA8A8A8), 0);
-    lv_obj_set_style_text_font(ui_LabelIP, &lv_font_montserrat_12, 0);
-    ui_LabelIPData = lv_label_create(ui_Container2);
-    lv_label_set_text(ui_LabelIPData, "0.0.0.0");
-    lv_obj_set_style_text_font(ui_LabelIPData, &lv_font_montserrat_14, 0);
-
-    /* API age — moved to bottom-right of the radar panel (ui_LabelAPIRefreshBig).
-       No duplicate here. */
-
-    /* Trail toggle row removed from the right rail — the user
-       requested no GUI control for the trail (it now lives entirely
-       in code defaults and is forced OFF on boot). Keeping the
-       variables declared but the row hidden so other files still
-       compile. */
-
-    /* Settings row + API label moved to the TOP of the right rail so the
-       gear button is always visible without scrolling. The right rail is
-       only 480 px tall and stacks ~14 rows of cards/controls, so anything
-       at the bottom is unreachable on first look. */
-
-    /* category card kept but hidden (OpenSky usually "Unknown") */
-    ui_ContainerCard9 = lv_obj_create(ui_PanelRight);
-    CARD(ui_ContainerCard9);
-    lv_obj_set_width(ui_ContainerCard9, lv_pct(100));
-    lv_obj_set_height(ui_ContainerCard9, 40);
-    ui_Label25 = lv_label_create(ui_ContainerCard9);
-    lv_obj_set_x(ui_Label25, 10); lv_obj_set_y(ui_Label25, 2);
-    lv_label_set_text(ui_Label25, "Category");
-    lv_obj_set_style_text_font(ui_Label25, &lv_font_montserrat_12, 0); GRAY(ui_Label25);
+    /* category: kept for app_state, never shown (OpenSky mostly "Unknown") */
+    ui_ContainerCard9 = s1_box(ui_PanelRight);
+    ui_Label25 = NULL;
     ui_LabelCraftCategory = lv_label_create(ui_ContainerCard9);
-    lv_obj_set_align(ui_LabelCraftCategory, LV_ALIGN_BOTTOM_LEFT);
-    lv_obj_set_x(ui_LabelCraftCategory, 10); lv_obj_set_y(ui_LabelCraftCategory, -4);
-    lv_label_set_text(ui_LabelCraftCategory, "—");
-    lv_obj_set_style_text_color(ui_LabelCraftCategory, lv_color_hex(0x00A4F9), 0);
-    lv_obj_set_style_text_font(ui_LabelCraftCategory, &lv_font_montserrat_16, 0);
     lv_obj_add_flag(ui_ContainerCard9, LV_OBJ_FLAG_HIDDEN);
 
-    /* API-age readout at the bottom of the rail. Reachable by scrolling.
-       Lives here (not in the radar panel) so it doesn't crowd the bottom
-       edge of the radar dial and overlap the "S" compass label. */
-    ui_LabelAPIRefreshBig = lv_label_create(ui_PanelRight);
-    lv_obj_set_width(ui_LabelAPIRefreshBig, lv_pct(100));
-    lv_label_set_text(ui_LabelAPIRefreshBig, "API: --");
-    lv_obj_set_style_text_color(ui_LabelAPIRefreshBig, lv_color_hex(0x7CFFB0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_LabelAPIRefreshBig, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(ui_LabelAPIRefreshBig, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    /* --- controls card: range + refresh steppers --- */
+    lv_obj_t *ctrl = s1_card(ui_PanelRight);
+    lv_obj_set_flex_flow(ctrl, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(ctrl, 8, 0);
+    lv_obj_set_style_pad_ver(ctrl, 8, 0);
 
-    /* ============ No more bottom status bar ============ */
+    ui_ContainerRange = s1_stepper_row(ctrl, "RANGE",
+        &ui_ButtonRangeDown, &ui_LabelRangeDown, &ui_Label29,
+        &ui_ButtonRangeUp, &ui_LabelRangeUp);
+    lv_label_set_text_fmt(ui_Label29, "%d km", (int)GetRadarRange());
+
+    ui_ContainerRefresh = s1_stepper_row(ctrl, "REFRESH",
+        &ui_ButtonRefreshDown, &ui_LabelRefreshDown, &ui_LabelRefresh,
+        &ui_ButtonRefreshUp, &ui_LabelRefreshUp);
+    lv_label_set_text_fmt(ui_LabelRefresh, "%d s", GetRefreshInterval());
+
+    /* --- footer: network status (pinned to bottom by flex grow spacer) --- */
+    lv_obj_t *spacer = s1_box(ui_PanelRight);
+    lv_obj_set_width(spacer, lv_pct(100));
+    lv_obj_set_flex_grow(spacer, 1);
+
+    ui_Container1 = s1_box(ui_PanelRight);
+    lv_obj_set_size(ui_Container1, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(ui_Container1, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ui_Container1, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(ui_Container1, 6, 0);
+    ui_Label2 = s1_label(ui_Container1, "Disconnected", &lv_font_montserrat_12, UI_C_ERR);
+    ui_LabelWifiName = s1_label(ui_Container1, "No Wi-Fi", &lv_font_montserrat_12, UI_C_TEXT_2);
+    lv_obj_set_flex_grow(ui_LabelWifiName, 1);
+    lv_label_set_long_mode(ui_LabelWifiName, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(ui_LabelWifiName, LV_TEXT_ALIGN_RIGHT, 0);
+
+    ui_Container2 = s1_box(ui_PanelRight);
+    lv_obj_set_size(ui_Container2, lv_pct(100), LV_SIZE_CONTENT);
+    ui_LabelIP = s1_label(ui_Container2, "IP", &lv_font_montserrat_12, UI_C_TEXT_3);
+    lv_obj_set_align(ui_LabelIP, LV_ALIGN_LEFT_MID);
+    ui_LabelIPData = s1_label(ui_Container2, "0.0.0.0", &lv_font_montserrat_12, UI_C_TEXT_2);
+    lv_obj_set_align(ui_LabelIPData, LV_ALIGN_RIGHT_MID);
+
     ui_PanelBottom = NULL;  /* kept for uic_ alias compatibility */
 
-    /* API not-configured prompt (overlay) — shown when no credentials */
+    /* ================= "API not configured" overlay ================= */
     ui_DialogConfigReq = lv_obj_create(ui_Screen1);
-    lv_obj_set_width(ui_DialogConfigReq, 320);
-    lv_obj_set_height(ui_DialogConfigReq, 120);
+    lv_obj_set_size(ui_DialogConfigReq, 340, LV_SIZE_CONTENT);
     lv_obj_set_align(ui_DialogConfigReq, LV_ALIGN_CENTER);
-    lv_obj_set_y(ui_DialogConfigReq, -20);
+    lv_obj_set_x(ui_DialogConfigReq, -120);
     lv_obj_clear_flag(ui_DialogConfigReq, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(ui_DialogConfigReq, lv_color_hex(0x1B2147), 0);
-    lv_obj_set_style_bg_opa(ui_DialogConfigReq, 255, 0);
+    lv_obj_set_style_bg_color(ui_DialogConfigReq, lv_color_hex(UI_C_SURFACE), 0);
+    lv_obj_set_style_bg_opa(ui_DialogConfigReq, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(ui_DialogConfigReq, 1, 0);
-    lv_obj_set_style_border_color(ui_DialogConfigReq, lv_color_hex(0x4E4FE0), 0);
-    lv_obj_set_style_pad_all(ui_DialogConfigReq, 10, 0);
-    ui_Label5 = lv_label_create(ui_DialogConfigReq);
-    lv_obj_set_align(ui_Label5, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_Label5, "API not configured");
-    lv_obj_set_style_text_font(ui_Label5, &lv_font_montserrat_16, 0);
-    ui_Label3 = lv_label_create(ui_DialogConfigReq);
-    lv_obj_set_width(ui_Label3, lv_pct(95));
-    lv_obj_set_align(ui_Label3, LV_ALIGN_BOTTOM_MID);
-    lv_label_set_text(ui_Label3, "Connect to the IP shown in the right rail to upload API credentials.");
-    lv_obj_set_style_text_align(ui_Label3, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(ui_Label3, &lv_font_montserrat_12, 0); GRAY(ui_Label3);
+    lv_obj_set_style_border_color(ui_DialogConfigReq, lv_color_hex(UI_C_ACCENT), 0);
+    lv_obj_set_style_radius(ui_DialogConfigReq, UI_RADIUS_CARD, 0);
+    lv_obj_set_style_shadow_width(ui_DialogConfigReq, 24, 0);
+    lv_obj_set_style_shadow_color(ui_DialogConfigReq, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_shadow_opa(ui_DialogConfigReq, LV_OPA_60, 0);
+    lv_obj_set_style_pad_all(ui_DialogConfigReq, 16, 0);
+    lv_obj_set_flex_flow(ui_DialogConfigReq, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(ui_DialogConfigReq, 6, 0);
+    ui_Label5 = s1_label(ui_DialogConfigReq, "OpenSky API not configured", &lv_font_montserrat_16, UI_C_TEXT);
+    ui_Label3 = s1_label(ui_DialogConfigReq,
+        "Open the IP address shown bottom-right in a browser to upload your API credentials.",
+        &lv_font_montserrat_12, UI_C_TEXT_2);
+    lv_obj_set_width(ui_Label3, lv_pct(100));
+    lv_label_set_long_mode(ui_Label3, LV_LABEL_LONG_WRAP);
     lv_obj_add_flag(ui_DialogConfigReq, LV_OBJ_FLAG_HIDDEN);  /* shown by main.c when no creds */
-
-#undef CARD
-#undef GRAY
 
     /* ---- event bindings that remain on Screen1 ---- */
     lv_obj_add_event_cb(ui_ButtonRangeUp,     ui_event_ButtonRangeUp,     LV_EVENT_ALL, NULL);
@@ -739,13 +619,10 @@ void ui_Screen1_screen_init(void)
     lv_obj_add_event_cb(ui_ButtonRefreshDown, ui_event_ButtonRefreshDown, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Button1,           ui_event_Button1,           LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_Imageradar,        Radar_TapSelect,            LV_EVENT_CLICKED, NULL);
-    /* Trail toggle removed from the GUI — no widget to bind to. */
-    /* lv_obj_add_event_cb(ui_SwitchTrailRowMain, toggleTrail, LV_EVENT_ALL, NULL); */
 
     /* ---- uic_ aliases owned by Screen1 ---- */
     uic_PanelRadar   = ui_PanelRadar;
     uic_Imageradar   = ui_Imageradar;
-    uic_LabelRange   = ui_Label29;
     uic_PanelRight   = ui_PanelRight;
     uic_PanelBottom  = ui_PanelBottom;
     uic_LabelCraftName     = ui_LabelCraftName;
@@ -753,11 +630,11 @@ void ui_Screen1_screen_init(void)
     uic_LabelCraftSpeed    = ui_LabelCraftSpeed;
     uic_LabelCraftOrigin   = ui_LabelCraftOrigin;
     uic_LabelCraftCategory = ui_LabelCraftCategory;
-    uic_LabelCraftHeading   = ui_LabelCraftHeading;
-    uic_LabelCraftClimb     = ui_LabelCraftClimb;
-    uic_ContainerCard1 = ui_ContainerCard1;
+    uic_LabelCraftHeading  = ui_LabelCraftHeading;
+    uic_LabelCraftClimb    = ui_LabelCraftClimb;
+    uic_ContainerCard1  = ui_ContainerCard1;
     uic_LabelPlaneCount = ui_LabelPlaneCount;
-    uic_ContainerCard2 = ui_ContainerCard2;
+    uic_ContainerCard2  = ui_ContainerCard2;
     uic_LabelAPIRefresh = ui_LabelAPIRefresh;
     uic_LabelConnection = ui_Label2;
     uic_LabelWifiName   = ui_LabelWifiName;
@@ -765,8 +642,8 @@ void ui_Screen1_screen_init(void)
     uic_LabelIPData     = ui_LabelIPData;
     uic_DialogConfigReq = ui_DialogConfigReq;
     uic_LabelClock      = ui_LabelClock;
-    uic_LabelRange      = ui_Label29;       /* "Range: 50 km" */
-    uic_LabelRefresh    = ui_LabelRefresh;  /* "Refresh: 22s" */
+    uic_LabelRange      = ui_Label29;       /* "50 km" */
+    uic_LabelRefresh    = ui_LabelRefresh;  /* "22 s"  */
 }
 
 void ui_Screen1_screen_destroy(void)
@@ -852,6 +729,8 @@ void ui_Screen1_screen_destroy(void)
     ui_ContainerCardClimb = NULL;
     ui_LabelClimbTitle = NULL;
     ui_LabelCraftClimb = NULL;
+    ui_LabelCraftDist = NULL;
+    ui_LabelCraftBearing = NULL;
     uic_PanelRadar = NULL;
     ui_PanelRadar = NULL;
     uic_Imageradar = NULL;

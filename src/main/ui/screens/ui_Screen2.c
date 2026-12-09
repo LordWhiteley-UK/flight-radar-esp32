@@ -4,6 +4,7 @@
 // Project name: Flight_radar
 
 #include "../ui.h"
+#include "../ui_style.h"
 
 lv_obj_t * uic_splash;
 lv_obj_t * uic_wifiPassword;
@@ -82,7 +83,7 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_width(ui_WifiHeader, LV_SIZE_CONTENT);   /// 1
     lv_obj_set_height(ui_WifiHeader, LV_SIZE_CONTENT);    /// 1
     lv_obj_set_align(ui_WifiHeader, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_WifiHeader, "Select Wi-Fi network");
+    lv_label_set_text(ui_WifiHeader, "Choose a network");
 
     ui_ContainerSSIDs = lv_obj_create(ui_Panel3);
     lv_obj_remove_style_all(ui_ContainerSSIDs);
@@ -102,7 +103,7 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_height(ui_step1, LV_SIZE_CONTENT);    /// 1
     lv_obj_set_x(ui_step1, 0);
     lv_obj_set_y(ui_step1, -5);
-    lv_label_set_text(ui_step1, "1.");
+    lv_label_set_text(ui_step1, "1");
     lv_obj_set_style_text_font(ui_step1, &lv_font_montserrat_28, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ui_Panel1 = lv_obj_create(ui_Screen2);
@@ -132,7 +133,7 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_width(ui_Label4, LV_SIZE_CONTENT);   /// 1
     lv_obj_set_height(ui_Label4, LV_SIZE_CONTENT);    /// 1
     lv_obj_set_align(ui_Label4, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_Label4, "Enter password for");
+    lv_label_set_text(ui_Label4, "Password for");
 
     ui_wifiName = lv_label_create(ui_Panel1);
     lv_obj_set_width(ui_wifiName, LV_SIZE_CONTENT);   /// 1
@@ -140,14 +141,14 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_x(ui_wifiName, 0);
     lv_obj_set_y(ui_wifiName, 25);
     lv_obj_set_align(ui_wifiName, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_wifiName, "Wifi");
+    lv_label_set_text(ui_wifiName, "--");
 
     ui_step2 = lv_label_create(ui_Panel1);
     lv_obj_set_width(ui_step2, LV_SIZE_CONTENT);   /// 1
     lv_obj_set_height(ui_step2, LV_SIZE_CONTENT);    /// 1
     lv_obj_set_x(ui_step2, 0);
     lv_obj_set_y(ui_step2, -5);
-    lv_label_set_text(ui_step2, "2.");
+    lv_label_set_text(ui_step2, "2");
     lv_obj_set_style_text_font(ui_step2, &lv_font_montserrat_28, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ui_wifiStatus = lv_label_create(ui_Panel1);
@@ -156,7 +157,7 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_x(ui_wifiStatus, 0);
     lv_obj_set_y(ui_wifiStatus, 210);
     lv_obj_set_align(ui_wifiStatus, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_wifiStatus, "No WiFi Selected");
+    lv_label_set_text(ui_wifiStatus, "No network selected");
 
     ui_wifiPassword = lv_textarea_create(ui_Screen2);
     lv_obj_set_width(ui_wifiPassword, 280);
@@ -191,6 +192,26 @@ void ui_Screen2_screen_init(void)
     lv_obj_set_align(ui_Label8, LV_ALIGN_CENTER);
     lv_label_set_text(ui_Label8, "Flight Tracker");
     lv_obj_set_style_text_font(ui_Label8, &lv_font_montserrat_48, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    /* ---- house style (see ui_style.h) ---- */
+    ui_style_screen(ui_Screen2);
+    ui_style_card(ui_Panel3);
+    ui_style_card(ui_Panel1);
+    ui_style_text(ui_WifiHeader, &lv_font_montserrat_16, UI_C_TEXT);
+    ui_style_text(ui_Label4, &lv_font_montserrat_14, UI_C_TEXT_2);
+    ui_style_text(ui_wifiName, &lv_font_montserrat_16, UI_C_TEXT);
+    ui_style_text(ui_wifiStatus, &lv_font_montserrat_14, UI_C_TEXT_2);
+    ui_style_text(ui_step1, &lv_font_montserrat_20, UI_C_ACCENT);
+    ui_style_text(ui_step2, &lv_font_montserrat_20, UI_C_ACCENT);
+    ui_style_btn(ui_ButtonConnect, true);
+    lv_obj_set_size(ui_ButtonConnect, 140, 44);
+    ui_style_textarea(ui_wifiPassword);
+    lv_obj_set_height(ui_wifiPassword, 48);
+    ui_style_keyboard(ui_Keyboard2);
+    ui_style_screen(ui_splash);
+    lv_obj_set_style_border_width(ui_splash, 0, 0);
+    lv_obj_set_style_radius(ui_splash, 0, 0);
+    ui_style_text(ui_Label8, &lv_font_montserrat_38, UI_C_TEXT);
 
     lv_obj_add_event_cb(ui_ButtonConnect, ui_event_ButtonConnect, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_wifiPassword, ui_event_wifiPassword, LV_EVENT_ALL, NULL);

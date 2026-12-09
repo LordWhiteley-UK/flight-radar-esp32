@@ -11,6 +11,10 @@
 #include "radar.h"
 #include "opensky_client.h"
 #include "ui.h"
+#include "ui_style.h"
+
+extern lv_obj_t * ui_LabelCraftDist;
+extern lv_obj_t * ui_LabelCraftBearing;
 #include "platform.h"
 
 #include <stdio.h>
@@ -62,13 +66,17 @@ void UpdateSelectedAircraftUI(void)
 
     if (!a) {
         /* No aircraft selected: neutral placeholders (not design-time stubs). */
-        lv_label_set_text(uic_LabelCraftName, "—");
-        lv_label_set_text(uic_LabelCraftOrigin, "—");
-        lv_label_set_text(uic_LabelCraftSpeed, "—");
-        lv_label_set_text(uic_LabelCraftAlt, "—");
-        lv_label_set_text(uic_LabelCraftHeading, "—");
-        if (uic_LabelCraftClimb)
-            lv_label_set_text(uic_LabelCraftClimb, "—");
+        lv_label_set_text(uic_LabelCraftName, "--");
+        lv_label_set_text(uic_LabelCraftSpeed, "--");
+        lv_label_set_text(uic_LabelCraftAlt, "--");
+        lv_label_set_text(uic_LabelCraftHeading, "--");
+        if (uic_LabelCraftClimb) {
+            lv_label_set_text(uic_LabelCraftClimb, "--");
+            lv_obj_set_style_text_color(uic_LabelCraftClimb, lv_color_hex(UI_C_TEXT), 0);
+        }
+        if (ui_LabelCraftDist)    lv_label_set_text(ui_LabelCraftDist, "--");
+        if (ui_LabelCraftBearing) lv_label_set_text(ui_LabelCraftBearing, "--");
+        lv_label_set_text(uic_LabelCraftOrigin, "Tap an aircraft");
         return;
     }
 
@@ -86,7 +94,10 @@ void UpdateSelectedAircraftUI(void)
         lv_label_set_text(uic_LabelCraftSpeed, "GND");
         lv_label_set_text(uic_LabelCraftAlt, "GND");
         if (uic_LabelCraftClimb)
+        {
             lv_label_set_text(uic_LabelCraftClimb, "On ground");
+            lv_obj_set_style_text_color(uic_LabelCraftClimb, lv_color_hex(UI_C_GROUND), 0);
+        }
     } else {
         if (gUnitsImperial)
             snprintf(buf, sizeof(buf), "%.0f mph", a->velocity * 2.23694f);
@@ -101,22 +112,45 @@ void UpdateSelectedAircraftUI(void)
         lv_label_set_text(uic_LabelCraftAlt, buf);
 
         if (uic_LabelCraftClimb) {
+            uint32_t vc = UI_C_TEXT;
             if (fabsf(a->verticalRate) < 0.5f) {
                 lv_label_set_text(uic_LabelCraftClimb, "Level");
             } else {
-                const char *arrow = a->verticalRate > 0 ? "^" : "v";
+                vc = a->verticalRate > 0 ? UI_C_CLIMB : UI_C_DESCEND;
                 if (gUnitsImperial)
-                    snprintf(buf, sizeof(buf), "%.0f ft/min %s",
-                             fabsf(a->verticalRate) * 196.850f, arrow);
+                    snprintf(buf, sizeof(buf), "%+.0f fpm", a->verticalRate * 196.850f);
                 else
-                    snprintf(buf, sizeof(buf), "%.1f m/s %s",
-                             fabsf(a->verticalRate), arrow);
+                    snprintf(buf, sizeof(buf), "%+.1f m/s", a->verticalRate);
                 lv_label_set_text(uic_LabelCraftClimb, buf);
             }
+            lv_obj_set_style_text_color(uic_LabelCraftClimb, lv_color_hex(vc), 0);
         }
     }
 
-    snprintf(buf, sizeof(buf), "%.0f°", a->heading);
+    /* distance + bearing from the receiver (great-circle) */
+    {
+        const float D2R = 0.0174532925f;
+        float lat1 = GetRadarLat() * D2R, lon1 = GetRadarLon() * D2R;
+        float lat2 = a->latitude * D2R,   lon2 = a->longitude * D2R;
+        float dlat = lat2 - lat1, dlon = lon2 - lon1;
+        float h = sinf(dlat / 2) * sinf(dlat / 2) +
+                  cosf(lat1) * cosf(lat2) * sinf(dlon / 2) * sinf(dlon / 2);
+        float km = 2.0f * 6371.0f * atan2f(sqrtf(h), sqrtf(1.0f - h));
+        float brg = atan2f(sinf(dlon) * cosf(lat2),
+                           cosf(lat1) * sinf(lat2) - sinf(lat1) * cosf(lat2) * cosf(dlon)) / D2R;
+        if (brg < 0) brg += 360.0f;
+        if (ui_LabelCraftDist) {
+            if (gUnitsImperial) snprintf(buf, sizeof(buf), "%.1f mi", km * 0.621371f);
+            else                snprintf(buf, sizeof(buf), "%.1f km", km);
+            lv_label_set_text(ui_LabelCraftDist, buf);
+        }
+        if (ui_LabelCraftBearing) {
+            snprintf(buf, sizeof(buf), "%03.0f°", brg);
+            lv_label_set_text(ui_LabelCraftBearing, buf);
+        }
+    }
+
+    snprintf(buf, sizeof(buf), "%03.0f°", a->heading);
     lv_label_set_text(uic_LabelCraftHeading, buf);
 
     lv_label_set_text(uic_LabelCraftCategory, GetCategoryName(a->category));
@@ -128,19 +162,19 @@ void setUICoords(void)
         UpdateSelectedAircraftUI();
 
         char buf[64];
-        snprintf(buf, sizeof(buf), "%.4f\n%.4f", (double)radarLat, (double)radarLon);
+        snprintf(buf, sizeof(buf), "%.4f, %.4f", (double)radarLat, (double)radarLon);
         lv_label_set_text(uic_LabelCoords, buf);
 
         /* radar-panel loc readout (main screen) — snprintf, not
            lv_label_set_text_fmt: LVGL's printf has no %f support */
         if (ui_RadarLoc) {
-            snprintf(buf, sizeof(buf), "Loc: %.4f, %.4f",
+            snprintf(buf, sizeof(buf), "%.4f, %.4f",
                      (double)radarLat, (double)radarLon);
             lv_label_set_text(ui_RadarLoc, buf);
         }
 
         if (uic_LabelRange)
-            lv_label_set_text_fmt(uic_LabelRange, "Range: %d km", (int)radarRangeKm);
+            lv_label_set_text_fmt(uic_LabelRange, "%d km", (int)radarRangeKm);
 
         /* keep the units switch knob in sync with the stored value */
         if (uic_SwitchUnits) {
@@ -315,9 +349,10 @@ void AppState_UpdateAgeLabel(void)
 
     extern lv_obj_t * ui_LabelAPIRefreshBig;
     if (ui_LabelAPIRefreshBig) {
-        lv_label_set_text_fmt(ui_LabelAPIRefreshBig, "API: %us", (unsigned)age);
-        lv_color_t c = (age > 60) ? lv_palette_main(LV_PALETTE_RED)
-                                  : lv_color_hex(0x7CFFB0);
+        if (age >= 9999) lv_label_set_text(ui_LabelAPIRefreshBig, "No data");
+        else lv_label_set_text_fmt(ui_LabelAPIRefreshBig, "Updated %us ago", (unsigned)age);
+        lv_color_t c = (age > 60) ? lv_color_hex(UI_C_ERR)
+                                  : lv_color_hex(UI_C_OK);
         lv_obj_set_style_text_color(ui_LabelAPIRefreshBig, c, LV_PART_MAIN);
     }
 }

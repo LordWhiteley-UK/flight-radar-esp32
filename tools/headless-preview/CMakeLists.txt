@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.16)
+project(ft_headless C)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_EXTENSIONS ON)
+set(SRC $ENV{FT_SRC})
+set(LV_CONF_PATH ${SRC}/simulator/lv_conf.h CACHE PATH "" FORCE)
+add_subdirectory(${SRC}/components/lvgl__lvgl ${CMAKE_BINARY_DIR}/lvgl EXCLUDE_FROM_ALL)
+file(GLOB_RECURSE UI ${SRC}/main/ui/*.c)
+add_executable(headless headless_main.c ${SRC}/main/radar.c ${SRC}/main/opensky_client.c ${SRC}/main/app_state.c ${UI}
+  ${SRC}/simulator/platform_sdl.c ${SRC}/simulator/replay.c ${SRC}/simulator/cjson/cJSON.c)
+target_include_directories(headless PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SRC}/main ${SRC}/main/ui ${SRC}/simulator ${SRC}/simulator/cjson)
+target_compile_options(headless PRIVATE -Wno-format -Wno-unused-function -Wno-unused-variable -Wno-attributes)
+target_link_libraries(headless PRIVATE lvgl m)

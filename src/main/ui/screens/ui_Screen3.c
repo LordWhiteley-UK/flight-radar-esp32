@@ -8,6 +8,7 @@
 // that previously lived on Screen1, so Screen1 can be radar-dominant.
 
 #include "../ui.h"
+#include "../ui_style.h"
 
 lv_obj_t * ui_Screen3 = NULL;
 lv_obj_t * ui_Button4 = NULL;       /* back (X) */
@@ -94,7 +95,7 @@ static lv_obj_t *make_row(lv_obj_t *parent, const char *title, lv_obj_t **label_
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_width(row, lv_pct(100));
-    lv_obj_set_height(row, 46);
+    lv_obj_set_height(row, 52);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     ui_object_set_themeable_style_property(row, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_COLOR, _ui_theme_color_CardBG);
     ui_object_set_themeable_style_property(row, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_OPA, _ui_theme_alpha_CardBG);
@@ -132,7 +133,7 @@ void ui_Screen3_screen_init(void)
     ui_SettingsTitle = lv_label_create(ui_Screen3);
     lv_obj_set_x(ui_SettingsTitle, 16);
     lv_obj_set_y(ui_SettingsTitle, 10);
-    lv_label_set_text(ui_SettingsTitle, "Flight Tracker · Settings");
+    lv_label_set_text(ui_SettingsTitle, "Settings");
     lv_obj_set_style_text_color(ui_SettingsTitle, lv_color_hex(0x08FF00), 0);
     lv_obj_set_style_text_font(ui_SettingsTitle, &lv_font_montserrat_20, 0);
 
@@ -146,7 +147,7 @@ void ui_Screen3_screen_init(void)
     lv_obj_clear_flag(ui_Button4, LV_OBJ_FLAG_SCROLLABLE);
     ui_Label24 = lv_label_create(ui_Button4);
     lv_obj_set_align(ui_Label24, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_Label24, "X");
+    lv_label_set_text(ui_Label24, LV_SYMBOL_CLOSE);
     lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_28, 0);
 
     /* scrollable list of setting rows */
@@ -158,7 +159,7 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_y(ui_SettingsList, 70);
     lv_obj_set_flex_flow(ui_SettingsList, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(ui_SettingsList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(ui_SettingsList, 6, 0);
+    lv_obj_set_style_pad_row(ui_SettingsList, 8, 0);
 
     /* Units */
     ui_RowUnits = make_row(ui_SettingsList, "Imperial units", &ui_LabelUnitsRow);
@@ -175,7 +176,7 @@ void ui_Screen3_screen_init(void)
     ui_RowCoords = lv_obj_create(ui_SettingsList);
     lv_obj_remove_style_all(ui_RowCoords);
     lv_obj_set_width(ui_RowCoords, lv_pct(100));
-    lv_obj_set_height(ui_RowCoords, 46);
+    lv_obj_set_height(ui_RowCoords, 52);
     lv_obj_clear_flag(ui_RowCoords, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     ui_object_set_themeable_style_property(ui_RowCoords, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_COLOR, _ui_theme_color_CardBG);
     ui_object_set_themeable_style_property(ui_RowCoords, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_BG_OPA, _ui_theme_alpha_CardBG);
@@ -183,7 +184,7 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_style_pad_right(ui_RowCoords, 12, 0);
     lv_obj_t *cl = lv_label_create(ui_RowCoords);
     lv_obj_set_align(cl, LV_ALIGN_LEFT_MID);
-    lv_label_set_text(cl, "Coordinates");
+    lv_label_set_text(cl, "Location");
     ui_object_set_themeable_style_property(cl, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_TEXT_COLOR, _ui_theme_color_Gray);
     ui_object_set_themeable_style_property(cl, LV_PART_MAIN | LV_STATE_DEFAULT, LV_STYLE_TEXT_OPA, _ui_theme_alpha_Gray);
     lv_obj_set_style_text_font(cl, &lv_font_montserrat_14, 0);
@@ -205,7 +206,7 @@ void ui_Screen3_screen_init(void)
     ui_RowWifi = lv_obj_create(ui_SettingsList);
     lv_obj_remove_style_all(ui_RowWifi);
     lv_obj_set_width(ui_RowWifi, lv_pct(100));
-    lv_obj_set_height(ui_RowWifi, 46);
+    lv_obj_set_height(ui_RowWifi, 52);
     lv_obj_set_flex_flow(ui_RowWifi, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(ui_RowWifi, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(ui_RowWifi, 8, 0);
@@ -237,7 +238,7 @@ void ui_Screen3_screen_init(void)
     ui_RowApi = lv_obj_create(ui_SettingsList);
     lv_obj_remove_style_all(ui_RowApi);
     lv_obj_set_width(ui_RowApi, lv_pct(100));
-    lv_obj_set_height(ui_RowApi, 46);
+    lv_obj_set_height(ui_RowApi, 52);
     lv_obj_set_flex_flow(ui_RowApi, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(ui_RowApi, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(ui_RowApi, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
@@ -255,7 +256,7 @@ void ui_Screen3_screen_init(void)
     lv_obj_clear_flag(ui_Button9, LV_OBJ_FLAG_SCROLLABLE);
     ui_Label10 = lv_label_create(ui_Button9);
     lv_obj_set_align(ui_Label10, LV_ALIGN_CENTER);
-    lv_label_set_text(ui_Label10, "Forget API key");
+    lv_label_set_text(ui_Label10, "Forget key");
 
     /* ---- coordinate edit dialog (hidden overlay on this screen) ---- */
     ui_DialogCoord = lv_obj_create(ui_Screen3);
@@ -277,7 +278,7 @@ void ui_Screen3_screen_init(void)
 
     ui_Label16 = lv_label_create(ui_Container10);
     lv_obj_set_align(ui_Label16, LV_ALIGN_TOP_MID);
-    lv_label_set_text(ui_Label16, "Edit co-ordinates");
+    lv_label_set_text(ui_Label16, "Receiver location");
     lv_obj_set_style_text_font(ui_Label16, &lv_font_montserrat_16, 0);
 
     ui_Container9 = lv_obj_create(ui_Container10);
@@ -328,6 +329,49 @@ void ui_Screen3_screen_init(void)
     lv_keyboard_set_mode(ui_KeyboardCoord, LV_KEYBOARD_MODE_NUMBER);
     lv_obj_set_width(ui_KeyboardCoord, 360);
     lv_obj_set_height(ui_KeyboardCoord, 300);
+
+    /* ---- house style (see ui_style.h) ---- */
+    ui_style_screen(ui_Screen3);
+    ui_style_text(ui_SettingsTitle, &lv_font_montserrat_20, UI_C_TEXT);
+    lv_obj_set_pos(ui_SettingsTitle, 16, 22);
+    ui_style_btn(ui_Button4, false);
+    lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_20, 0);
+    lv_obj_set_y(ui_SettingsList, 72);
+    lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        ui_style_card(rows[i]);
+        lv_obj_set_style_pad_hor(rows[i], 16, 0);
+        /* first child is the row title */
+        lv_obj_t *t = lv_obj_get_child(rows[i], 0);
+        if (t) ui_style_text(t, &lv_font_montserrat_14, UI_C_TEXT);
+    }
+    ui_style_switch(ui_SwitchUnitsRow);
+    ui_style_switch(ui_SwitchLabelsRow);
+    ui_style_text(ui_LabelCoordsRow, &lv_font_montserrat_14, UI_C_TEXT_2);
+    lv_obj_set_x(ui_LabelCoordsRow, 0);
+    lv_obj_set_align(ui_LabelCoordsRow, LV_ALIGN_RIGHT_MID);
+    lv_obj_set_style_translate_x(ui_LabelCoordsRow, -56, 0);
+    ui_style_btn(ui_ButtonEditCoords, false);
+    lv_obj_set_size(ui_ButtonEditCoords, 40, 36);
+    ui_style_btn(ui_ButtonChangeWifi, false);
+    ui_style_btn_danger(ui_Button8);
+    ui_style_btn_danger(ui_Button9);
+
+    ui_style_card(ui_DialogCoord);
+    lv_obj_set_size(ui_DialogCoord, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_radius(ui_DialogCoord, 0, 0);
+    lv_obj_set_style_bg_color(ui_DialogCoord, lv_color_hex(UI_C_BG), 0);
+    lv_obj_set_style_border_width(ui_DialogCoord, 0, 0);
+    ui_style_text(ui_Label16, &lv_font_montserrat_20, UI_C_TEXT);
+    ui_style_textarea(ui_TextLat);
+    ui_style_textarea(ui_TextLon);
+    lv_obj_set_width(ui_TextLat, 220);
+    lv_obj_set_width(ui_TextLon, 220);
+    ui_style_btn(ui_Button5, true);
+    ui_style_btn(ui_Button7, false);
+    lv_obj_set_size(ui_Button5, 104, 44);
+    lv_obj_set_size(ui_Button7, 104, 44);
+    ui_style_keyboard(ui_KeyboardCoord);
 
     /* ---- bindings ---- */
     lv_obj_add_event_cb(ui_Button4, ui_event_Button4, LV_EVENT_ALL, NULL);

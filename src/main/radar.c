@@ -2,6 +2,7 @@
 #include "main.h"
 #include "platform.h"
 #include "ui.h"   /* LV_IMG_DECLARE(ui_img_aircraft_*_png) */
+#include "ui_style.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -423,19 +424,11 @@ static AircraftClass ClassifyAircraft(const Aircraft *a)
 static lv_color_t ClimbColor(
     const Aircraft *a)
 {
-    if (a->onGround)
-        return lv_palette_main(LV_PALETTE_GREY);
-
-    if (a->verticalRate > 0.5f)
-        return lv_palette_main(LV_PALETTE_GREEN);
-
-    if (a->verticalRate < -0.5f)
-        return lv_palette_main(LV_PALETTE_RED);
-
-    /* level flight — use the radar's own dim green so the selected aircraft
-       reads as a "highlighted dim green" rather than a stark white line
-       that can be mistaken for a trail. */
-    return lv_palette_main(LV_PALETTE_GREEN);
+    /* Must match the legend in ui_Screen1.c */
+    if (a->onGround)              return lv_color_hex(UI_C_GROUND);
+    if (a->verticalRate > 0.5f)   return lv_color_hex(UI_C_CLIMB);
+    if (a->verticalRate < -0.5f)  return lv_color_hex(UI_C_DESCEND);
+    return lv_color_hex(UI_C_LEVEL);
 }
 
 /* Rotate (px, py) by `heading_deg` (0 = up / north, clockwise positive)
@@ -561,7 +554,7 @@ static void DrawAircraft(
 
         lv_draw_arc_dsc_t ring;
         lv_draw_arc_dsc_init(&ring);
-        ring.color = lv_palette_main(LV_PALETTE_YELLOW);
+        ring.color = lv_color_hex(UI_C_SELECT);
         ring.width = 2;
 
         lv_point_t center = {.x = x, .y = y};
@@ -589,176 +582,158 @@ static void draw_centered_label(
     lv_draw_label(draw_ctx, &d, &a, text, NULL);
 }
 
-/* Draw the 3 range-ring distance labels and the N/E/S/W compass marks. */
+/* Bezel ticks, N/E/S/W, range labels, faint crosshair and centre mark. */
 static void draw_compass_and_scale(
     lv_draw_ctx_t *draw_ctx,
     int cx, int cy, int radius)
 {
-    lv_color_t dim  = lv_palette_main(LV_PALETTE_GREEN);
-    lv_color_t bold = lv_color_hex(0x7CFFB0);
-    /* Range-distance labels (the "17 / 33 / 50 km" text along the 60°
-       azimuth) are drawn in white rather than green so they're easier
-       to read against the dim-green dial background. Crosshair lines
-       and the centre cross keep `dim` green so they read as grid, not
-       text. */
-    lv_color_t range_label = lv_color_hex(0xFFFFFF);
-    const lv_font_t *f_small = &lv_font_montserrat_12;
-    const lv_font_t *f_compass = &lv_font_montserrat_14;
-
-    /* ring distance labels along the 60° azimuth (upper-right), one per ring.
-       Four rings at quarter-radius spacing (matches the dashed inner
-       rings + solid outer). */
-    const float fracs[] = { 0.25f, 0.50f, 0.75f, 1.0f };
-    char buf[16];
-    for (int k = 0; k < 4; k++)
+    /* degree bezel: minor tick every 10 deg, major every 30 deg */
+    lv_draw_line_dsc_t tick;
+    lv_draw_line_dsc_init(&tick);
+    tick.color = lv_color_hex(UI_C_SCOPE);
+    for (int deg = 0; deg < 360; deg += 10)
     {
-        int r = (int)(radius * fracs[k]);
-        float rad = 60.0f * 0.0174532925f;   /* 0° = north, clockwise */
-        int px = cx + (int)(sinf(rad) * r);
-        int py = cy - (int)(cosf(rad) * r);
-        int km = (int)(radarRadiusKm * fracs[k] + 0.5f);
-        snprintf(buf, sizeof(buf), "%d", km);
-        draw_centered_label(draw_ctx, px, py, buf, range_label, f_small);
+        bool major = (deg % 30) == 0;
+        bool cardinal = (deg % 90) == 0;
+        if (cardinal) continue;              /* letters go there */
+        float rad = deg * 0.0174532925f;
+        float sx = sinf(rad), sy = -cosf(rad);
+        int r1 = radius - (major ? 10 : 5);
+        tick.width = major ? 2 : 1;
+        tick.opa   = major ? 220 : 120;
+        lv_point_t p1 = {cx + (int)(sx * r1),     cy + (int)(sy * r1)};
+        lv_point_t p2 = {cx + (int)(sx * radius), cy + (int)(sy * radius)};
+        lv_draw_line(draw_ctx, &tick, &p1, &p2);
     }
 
-    /* N/E/S/W inside the outer ring (0/90/180/270°) so they never get
-       clipped by the panel edge on a 460×460 radar image — 12px outside
-       the rim pushed "S" off the bottom. */
-    struct { const char *t; float deg; int dy; } card[4] = {
-        {"N",   0.0f, -2}, {"E",  90.0f,  0},
-        {"S", 180.0f,  2}, {"W", 270.0f,  0},
+    /* N/E/S/W just inside the rim */
+    static const struct { const char *t; float deg; } card[4] = {
+        {"N", 0.0f}, {"E", 90.0f}, {"S", 180.0f}, {"W", 270.0f},
     };
-    int edge = radius - 12;
+    int edge = radius - 14;
     for (int k = 0; k < 4; k++)
     {
         float rad = card[k].deg * 0.0174532925f;
         int px = cx + (int)(sinf(rad) * edge);
-        int py = cy - (int)(cosf(rad) * edge) + card[k].dy;
-        draw_centered_label(draw_ctx, px, py, card[k].t, bold, f_compass);
+        int py = cy - (int)(cosf(rad) * edge);
+        draw_centered_label(draw_ctx, px, py, card[k].t,
+                            lv_color_hex(k == 0 ? UI_C_TEXT : UI_C_SCOPE_TEXT),
+                            &lv_font_montserrat_14);
     }
 
-    /* N-S / W-E dashed crosshair lines. Stop 8px short of the rim so the
-       dashed segments don't crash into the N/E/S/W labels, and start 6px
-       out from the centre cross so they don't overlap the "you are here"
-       cross. */
-    lv_draw_line_dsc_t dash;
-    lv_draw_line_dsc_init(&dash);
-    dash.color = dim;
-    dash.width = 1;
-    dash.opa   = 150;
-    dash.dash_width = 4;
-    dash.dash_gap   = 4;
+    /* range labels on the 45 deg (NE) radial, just outside each ring */
+    const float fracs[] = { 0.25f, 0.50f, 0.75f, 1.0f };
+    char buf[16];
+    float rad45 = 45.0f * 0.0174532925f;
+    for (int k = 0; k < 3; k++)               /* inner three rings */
+    {
+        int r = (int)(radius * fracs[k]) + 9;
+        int px = cx + (int)(sinf(rad45) * r) + 6;
+        int py = cy - (int)(cosf(rad45) * r) - 2;
+        int km = (int)(radarRadiusKm * fracs[k] + 0.5f);
+        snprintf(buf, sizeof(buf), "%d", km);
+        draw_centered_label(draw_ctx, px, py, buf,
+                            lv_color_hex(UI_C_SCOPE_TEXT), &lv_font_montserrat_12);
+    }
+    /* outer ring value + unit just outside the rim at 45 deg (NE corner) */
+    {
+        int r = radius + 16;
+        int px = cx + (int)(sinf(rad45) * r) + 8;
+        int py = cy - (int)(cosf(rad45) * r);
+        snprintf(buf, sizeof(buf), "%d km", (int)(radarRadiusKm + 0.5f));
+        draw_centered_label(draw_ctx, px, py, buf,
+                            lv_color_hex(UI_C_SCOPE_TEXT), &lv_font_montserrat_12);
+    }
 
-    int inner = 6;
-    int outer = radius - 8;
+    /* faint crosshair */
+    lv_draw_line_dsc_t grid;
+    lv_draw_line_dsc_init(&grid);
+    grid.color = lv_color_hex(UI_C_SCOPE_DIM);
+    grid.width = 1;
+    grid.opa   = 140;
+    int inner = 8, outer = radius - 26;
+    lv_point_t a1 = {cx, cy - outer}, a2 = {cx, cy - inner};
+    lv_point_t a3 = {cx, cy + inner}, a4 = {cx, cy + outer};
+    lv_point_t b1 = {cx - outer, cy}, b2 = {cx - inner, cy};
+    lv_point_t b3 = {cx + inner, cy}, b4 = {cx + outer, cy};
+    lv_draw_line(draw_ctx, &grid, &a1, &a2);
+    lv_draw_line(draw_ctx, &grid, &a3, &a4);
+    lv_draw_line(draw_ctx, &grid, &b1, &b2);
+    lv_draw_line(draw_ctx, &grid, &b3, &b4);
 
-    /* N-S (vertical) */
-    lv_point_t ns1 = {.x = cx, .y = cy - outer};
-    lv_point_t ns2 = {.x = cx, .y = cy - inner};
-    lv_draw_line(draw_ctx, &dash, &ns1, &ns2);
-
-    lv_point_t ns3 = {.x = cx, .y = cy + inner};
-    lv_point_t ns4 = {.x = cx, .y = cy + outer};
-    lv_draw_line(draw_ctx, &dash, &ns3, &ns4);
-
-    /* W-E (horizontal) */
-    lv_point_t we1 = {.x = cx - outer, .y = cy};
-    lv_point_t we2 = {.x = cx - inner, .y = cy};
-    lv_draw_line(draw_ctx, &dash, &we1, &we2);
-
-    lv_point_t we3 = {.x = cx + inner, .y = cy};
-    lv_point_t we4 = {.x = cx + outer, .y = cy};
-    lv_draw_line(draw_ctx, &dash, &we3, &we4);
-
-    /* "you are here" cross at the centre */
-    lv_draw_line_dsc_t cross;
-    lv_draw_line_dsc_init(&cross);
-    cross.color = dim;
-    cross.width = 1;
-    lv_point_t h1 = {.x = cx - 5, .y = cy};
-    lv_point_t h2 = {.x = cx + 5, .y = cy};
-    lv_draw_line(draw_ctx, &cross, &h1, &h2);
-    lv_point_t v1 = {.x = cx, .y = cy - 5};
-    lv_point_t v2 = {.x = cx, .y = cy + 5};
-    lv_draw_line(draw_ctx, &cross, &v1, &v2);
+    /* receiver position: small ring */
+    lv_draw_arc_dsc_t home;
+    lv_draw_arc_dsc_init(&home);
+    home.color = lv_color_hex(UI_C_SCOPE_TEXT);
+    home.width = 2;
+    lv_point_t c = {cx, cy};
+    lv_draw_arc(draw_ctx, &home, &c, 4, 0, 360);
 }
 
 static void radar_draw_cb(
     lv_event_t *e)
 {
-    lv_obj_t *obj =
-        lv_event_get_target(e);
-
-    lv_draw_ctx_t *draw_ctx =
-        lv_event_get_draw_ctx(e);
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_draw_ctx_t *draw_ctx = lv_event_get_draw_ctx(e);
 
     lv_area_t area;
+    lv_obj_get_content_coords(obj, &area);
 
-    lv_obj_get_content_coords(
-        obj,
-        &area);
-
-    int width =
-        area.x2 - area.x1;
-
-    int height =
-        area.y2 - area.y1;
-
-    int cx =
-        area.x1 + width / 2;
-
-    int cy =
-        area.y1 + height / 2;
-
-    int radius =
-        LV_MIN(
-            width,
-            height) /
-        2;
-
-    /* Range rings — four circles at quarter-radius spacing. The
-       outer ring is solid (it's the boundary of the radar); the
-       three inner rings are dashed so they read as range guides
-       rather than competing with the outer boundary for attention.
-       Dashed arcs are approximated by drawing many short arc
-       segments around the circle (lv_draw_arc_dsc_t in this LVGL
-       has no dash support). */
-
-    lv_draw_arc_dsc_t arc;
-    lv_draw_arc_dsc_init(&arc);
-    arc.color = lv_palette_main(LV_PALETTE_GREEN);
-    arc.width = 2;
-
+    int width  = area.x2 - area.x1;
+    int height = area.y2 - area.y1;
+    int cx = area.x1 + width / 2;
+    int cy = area.y1 + height / 2;
+    int radius = LV_MIN(width, height) / 2;
     lv_point_t center = { .x = cx, .y = cy };
 
-    /* Outer ring: solid. */
+    /* filled scope face (opaque fill = cheap on the ESP32) */
+    lv_draw_rect_dsc_t face;
+    lv_draw_rect_dsc_init(&face);
+    face.bg_color = lv_color_hex(UI_C_SCOPE_BG);
+    face.bg_opa   = LV_OPA_COVER;
+    face.radius   = LV_RADIUS_CIRCLE;
+    lv_area_t face_area = { cx - radius, cy - radius, cx + radius, cy + radius };
+    lv_draw_rect(draw_ctx, &face, &face_area);
+
+    /* inner range rings: thin, dim, solid */
+    lv_draw_arc_dsc_t arc;
+    lv_draw_arc_dsc_init(&arc);
+    arc.color = lv_color_hex(UI_C_SCOPE_DIM);
+    arc.width = 1;
+    for (int k = 1; k <= 3; k++)
+        lv_draw_arc(draw_ctx, &arc, &center, radius * k / 4, 0, 360);
+
+    /* outer ring: the scope boundary */
+    arc.color = lv_color_hex(UI_C_SCOPE);
+    arc.width = 2;
     lv_draw_arc(draw_ctx, &arc, &center, radius, 0, 360);
 
-    /* Inner rings: dashed. Each ring is drawn as 36 short segments
-       of 6° with 4° gaps (total 360° = 10° per dash group, 36 groups). */
-    const int DASH_COUNT = 36;
-    const int DASH_DEG   = 6;   /* on */
-    const int GAP_DEG    = 4;   /* off */
-    const int STEP_DEG   = DASH_DEG + GAP_DEG;  /* 10° per group */
-    const int inner_radii[3] = {
-        radius * 3 / 4,
-        radius * 2 / 4,
-        radius * 1 / 4,
-    };
-    for (int ri = 0; ri < 3; ri++) {
-        int r = inner_radii[ri];
-        for (int k = 0; k < DASH_COUNT; k++) {
-            int start = k * STEP_DEG;
-            int end   = start + DASH_DEG;
-            lv_draw_arc(draw_ctx, &arc, &center, r, start, end);
-        }
-    }
-
-    /* range-ring distance labels + N/E/S/W compass + centre cross */
     draw_compass_and_scale(draw_ctx, cx, cy, radius);
 
-    /* selected-aircraft trail: fading dashed polyline of recent positions.
-       Dashed so it reads as a trail, not as the aircraft's own body line. */
+    /* sweep: bright leading arm with a fading afterglow trailing behind it.
+       sweepAngle decreases each tick (clockwise on screen with the
+       cos/-sin mapping below), so the afterglow sits at larger angles. */
+    const int GLOW_LINES = 16;
+    const float GLOW_STEP = 2.0f;
+    for (int i = GLOW_LINES - 1; i >= 0; i--)
+    {
+        float angle = sweepAngle + i * GLOW_STEP;
+        if (angle >= 360.0f) angle -= 360.0f;
+        float rad = angle * 0.0174532925f;
+
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = lv_color_hex(UI_C_SCOPE);
+        d.width = (i == 0) ? 2 : 1;
+        d.opa   = (i == 0) ? 255 : (lv_opa_t)(110 - i * 6);
+
+        lv_point_t p1 = { cx, cy };
+        lv_point_t p2 = { cx + (int)(cosf(rad) * (radius - 1)),
+                          cy - (int)(sinf(rad) * (radius - 1)) };
+        lv_draw_line(draw_ctx, &d, &p1, &p2);
+    }
+
+    /* selected-aircraft trail: fading dashed polyline of recent positions */
     if (showSelectedTrail && trailCount >= 2)
     {
         lv_draw_line_dsc_t tl;
@@ -766,172 +741,51 @@ static void radar_draw_cb(
         tl.width = 2;
         tl.dash_width = 5;
         tl.dash_gap   = 3;
+        tl.color = lv_color_hex(UI_C_SELECT);
 
         for (int k = 1; k < trailCount; k++)
         {
-            /* oldest entry is at (trailHead - trailCount) mod TRAIL_MAX */
             int ia = (trailHead - trailCount + (k - 1) + TRAIL_MAX) % TRAIL_MAX;
             int ib = (trailHead - trailCount + k       + TRAIL_MAX) % TRAIL_MAX;
-
             int ax, ay, bx, by;
             if (!LatLonToRadar(trailLat[ia], trailLon[ia], radius, &ax, &ay, NULL) ||
                 !LatLonToRadar(trailLat[ib], trailLon[ib], radius, &bx, &by, NULL))
                 continue;
-
-            /* fade from dim (oldest) to bright (newest) */
-            int opa = 60 + (195 * k / trailCount);
-            if (opa > 255) opa = 255;
-            tl.opa   = (lv_opa_t)opa;
-            tl.color = lv_color_hex(0xFFFFFF);   /* white */
-
+            int opa = 40 + (180 * k / trailCount);
+            tl.opa = (lv_opa_t)(opa > 255 ? 255 : opa);
             lv_point_t pa = {.x = cx + ax, .y = cy + ay};
             lv_point_t pb = {.x = cx + bx, .y = cy + by};
             lv_draw_line(draw_ctx, &tl, &pa, &pb);
         }
     }
 
-    lv_draw_line_dsc_t line;
-
-    lv_draw_line_dsc_init(
-        &line);
-
-    line.color =
-        lv_palette_main(
-            LV_PALETTE_GREEN);
-
-    line.width = 2;
-
-    for (int i = 0; i < 12; i++)
+    /* aircraft: unselected first, selected last so it sits on top */
+    for (int pass = 0; pass < 2; pass++)
     {
-        float angle =
-            sweepAngle -
-            (i * 4);
-
-        while (angle < 0)
+        for (int i = 0; i < gAircraftCount; i++)
         {
-            angle += 360;
-        }
+            Aircraft *a = &gAircraft[i];
+            if (!a->valid) continue;
+            bool sel = (i == selectedAircraft);
+            if (sel != (pass == 1)) continue;
 
-        float rad =
-            angle *
-            0.0174532925f;
+            int px, py;
+            if (!AircraftToRadar(a, radius, &px, &py)) continue;
 
-        /* Sweep afterglow: radial lines from the centre outwards, fading
-           with angular distance from the leading sweep arm. r1 starts at
-           0 so the sweep crosses the entire dial (centre -> rim), not
-           just the outer ring. */
-        int r1 = 0;
-        int r2 = radius;
+            DrawAircraft(draw_ctx, cx + px, cy + py, a, sel);
 
-        int x1 =
-            cx +
-            (int)(cosf(rad) * r1);
-
-        int y1 =
-            cy -
-            (int)(sinf(rad) * r1);
-
-        int x2 =
-            cx +
-            (int)(cosf(rad) * r2);
-
-        int y2 =
-            cy -
-            (int)(sinf(rad) * r2);
-
-        lv_draw_line_dsc_t d;
-
-        lv_draw_line_dsc_init(
-            &d);
-
-        d.color =
-            lv_palette_main(
-                LV_PALETTE_GREEN);
-
-        d.width = 1;
-
-        d.opa =
-            255 -
-            (i * 20);
-
-        lv_point_t p1 =
+            if ((showAircraftLabels || sel) && strlen(a->callsign) > 0)
             {
-                .x = x1,
-                .y = y1};
-
-        lv_point_t p2 =
-            {
-                .x = x2,
-                .y = y2};
-
-        lv_draw_line(
-            draw_ctx,
-            &d,
-            &p1,
-            &p2);
-    }
-
-    for (int i = 0;
-         i < gAircraftCount;
-         i++)
-    {
-        Aircraft *a =
-            &gAircraft[i];
-
-        if (!a->valid)
-        {
-            continue;
-        }
-
-        int px;
-        int py;
-
-        if (!AircraftToRadar(
-                a,
-                radius,
-                &px,
-                &py))
-        {
-            continue;
-        }
-
-        DrawAircraft(
-            draw_ctx,
-            cx + px,
-            cy + py,
-            a,
-            i == selectedAircraft);
-
-        /* speed vector removed — the heading projection added noise
-           without telling the user anything the trail doesn't already
-           show over time. */
-
-        if (showAircraftLabels && strlen(a->callsign) > 0)
-        {
-            lv_draw_label_dsc_t label;
-
-            lv_draw_label_dsc_init(&label);
-
-            label.color =
-                lv_palette_main(
-                    LV_PALETTE_GREEN);
-
-            label.font =
-                &lv_font_montserrat_12;
-
-            lv_area_t txt_area =
-                {
-                    .x1 = cx + px + 6,
-                    .y1 = cy + py - 8,
-                    .x2 = cx + px + 80,
-                    .y2 = cy + py + 8};
-
-            lv_draw_label(
-                draw_ctx,
-                &label,
-                &txt_area,
-                a->callsign,
-                NULL);
+                lv_draw_label_dsc_t label;
+                lv_draw_label_dsc_init(&label);
+                label.color = lv_color_hex(sel ? UI_C_SELECT : UI_C_TEXT_2);
+                label.font  = &lv_font_montserrat_12;
+                int off = sel ? 26 : 17;
+                lv_area_t txt_area = {
+                    .x1 = cx + px + off, .y1 = cy + py - 8,
+                    .x2 = cx + px + off + 80, .y2 = cy + py + 8};
+                lv_draw_label(draw_ctx, &label, &txt_area, a->callsign, NULL);
+            }
         }
     }
 }

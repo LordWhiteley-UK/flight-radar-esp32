@@ -9,6 +9,7 @@
  */
 #include "waveshare_rgb_lcd_port.h"
 #include "ui.h"
+#include "ui_style.h"
 #include "driver/gpio.h"
 #include "driver/i2c.h"
 #include <stdio.h>
@@ -258,8 +259,9 @@ void PopulateWifiList(void)
         lv_obj_t *btn =
             lv_btn_create(uic_ContainerSSIDs);
 
-        lv_obj_set_width(btn, lv_pct(90));
-        lv_obj_set_height(btn, 40);
+        lv_obj_set_width(btn, lv_pct(100));
+        lv_obj_set_height(btn, 44);
+        ui_style_btn(btn, false);
 
         lv_obj_t *label =
             lv_label_create(btn);
@@ -536,7 +538,7 @@ static void ui_status_timer_cb(lv_timer_t *t)
                     uic_LabelConnection,
                     "Connected");
 
-                lv_obj_set_style_text_color(uic_LabelConnection, lv_color_hex(0x00FF00), 0);
+                lv_obj_set_style_text_color(uic_LabelConnection, lv_color_hex(UI_C_OK), 0);
             }
 
             OpenSky_Init();
@@ -559,7 +561,7 @@ static void ui_status_timer_cb(lv_timer_t *t)
 
             lv_obj_set_style_text_color(
                 uic_LabelConnection,
-                lv_palette_main(LV_PALETTE_RED),
+                lv_color_hex(UI_C_ERR),
                 LV_PART_MAIN);
         }
     }
