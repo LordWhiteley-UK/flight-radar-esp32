@@ -601,7 +601,10 @@ static void radar_update_timer_cb(void *pvParameters)
                     bannerHidden = true;
                 }
 
-                if (platform_lvgl_lock(0))
+                /* Wait for the LVGL task: with a 0 ms timeout this almost always
+                   failed (the radar redraws every 30 ms), silently skipping the
+                   selection + info-panel refresh. */
+                if (platform_lvgl_lock(1000))
                 {
                     /* Reconcile FIRST: OpenSky_ParseAircraft rebuilt gAircraft[]
                        from scratch, so re-find the selected ICAO24 before

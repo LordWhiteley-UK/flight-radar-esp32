@@ -52,6 +52,38 @@ void Radar_SetTrail(bool on)
     Radar_ClearTrail();
 }
 
+/* Select the aircraft nearest the receiver, preferring airborne ones
+   (a parked aircraft is a dull default). Clears the selection if there
+   is nothing valid to pick. */
+void Radar_AutoSelect(void)
+{
+    int best = -1;
+    float bestD2 = 1.0e30f;
+    float kLon = cosf(radarCenterLat * 3.14159265f / 180.0f);
+    for (int pass = 0; pass < 2 && best < 0; pass++)       /* pass 0: airborne only */
+    {
+        for (int i = 0; i < gAircraftCount; i++)
+        {
+            const Aircraft *a = &gAircraft[i];
+            if (!a->valid) continue;
+            if (pass == 0 && a->onGround) continue;
+            float dLat = a->predictedLat - radarCenterLat;   /* equirectangular: fine for ranking */
+            float dLon = (a->predictedLon - radarCenterLon) * kLon;
+            float d2 = dLat * dLat + dLon * dLon;
+            if (d2 < bestD2) { bestD2 = d2; best = i; }
+        }
+    }
+    if (best < 0)
+    {
+        selectedAircraft = -1;
+        selectedIcao24[0] = '\0';
+        return;
+    }
+    selectedAircraft = best;
+    strncpy(selectedIcao24, gAircraft[best].icao24, sizeof(selectedIcao24) - 1);
+    selectedIcao24[sizeof(selectedIcao24) - 1] = '\0';
+}
+
 void Radar_ReconcileSelection(void)
 {
     if (gAircraftCount <= 0)
@@ -61,33 +93,11 @@ void Radar_ReconcileSelection(void)
         return;
     }
 
-    // First aircraft ever loaded (or selection just cleared). Auto-pick the
-    // aircraft closest to the radar centre so the user has something to look
-    // at immediately on startup.
+    // Nothing selected (first load, or the previous pick left the area):
+    // auto-select so the info panel always shows something.
     if (selectedIcao24[0] == '\0')
     {
-        int best = 0;
-        float bestD2 = 1.0e30f;
-        for (int i = 0; i < gAircraftCount; i++)
-        {
-            if (!gAircraft[i].valid) continue;
-            float dLat = gAircraft[i].predictedLat - radarCenterLat;
-            /* crude equirectangular — fine for ranking, accurate at small
-               radar radii. */
-            float dLon = (gAircraft[i].predictedLon - radarCenterLon) *
-                         cosf(radarCenterLat * 3.14159265f / 180.0f);
-            float d2 = dLat * dLat + dLon * dLon;
-            if (d2 < bestD2) { bestD2 = d2; best = i; }
-        }
-
-        selectedAircraft = best;
-
-        strncpy(
-            selectedIcao24,
-            gAircraft[best].icao24,
-            sizeof(selectedIcao24) - 1);
-        selectedIcao24[sizeof(selectedIcao24) - 1] = '\0';
-
+        Radar_AutoSelect();
         return;
     }
 
@@ -108,11 +118,9 @@ void Radar_ReconcileSelection(void)
     }
 
     // Previously selected aircraft disappeared (out of radar range, or the
-    // OpenSky response omitted it this cycle). Leave selection cleared so
-    // the next radar tap or refresh makes a fresh choice; do NOT silently
-    // jump to aircraft 0.
-    selectedAircraft = -1;
-    selectedIcao24[0] = '\0';
+    // OpenSky response omitted it this cycle): pick the nearest one instead
+    // of leaving the info panel blank.
+    Radar_AutoSelect();
 }
 
 Aircraft *Radar_GetSelectedAircraft(void)
@@ -505,39 +513,46 @@ static void DrawAircraft(
         int size;
         switch (cls)
         {
-        case AC_SMALL:  size = selected ? 12 : 8;  break;   /* light  — baseline */
-        case AC_MEDIUM: size = selected ? 16 : 12; break;   /* narrow — +50% */
-        case AC_LARGE:  size = selected ? 22 : 18; break;   /* wide-body — +50% more */
-        default:        size = selected ? 16 : 12; break;
+        case AC_SMALL:  size = selected ? 10 : 7;  break;   /* light / UAV  */
+        case AC_MEDIUM: size = selected ? 13 : 10; break;   /* narrow-body  */
+        case AC_LARGE:  size = selected ? 17 : 14; break;   /* wide-body    */
+        default:        size = selected ? 13 : 10; break;
         }
 
         float h = (float)a->heading * 0.0174532925f;
         float ch = cosf(h);
         float sh = sinf(h);
+        float L = (float)size;                       /* nose-to-centre length */
 
-        /* heading 0° = north. screen-x = sh, screen-y = -ch. */
-#define PX(R, F) (x + (int)((R) * ch + (F) * sh))
-#define PY(R, F) (y - (int)((F) * ch - (R) * sh))
+        /* Unit-space jet silhouette (R = right, F = forward), built from three
+           CONVEX parts because LVGL 8 only fills convex polygons. */
+        static const float FUS[6][2]  = { {0, 1.00f}, {0.13f, 0.72f}, {0.11f, -0.78f},
+                                          {0, -0.92f}, {-0.11f, -0.78f}, {-0.13f, 0.72f} };
+        static const float WING[4][2] = { {0, 0.42f}, {0.98f, -0.18f}, {0.98f, -0.32f}, {-0.98f, -0.32f} };
+        static const float WING2[3][2]= { {0, 0.42f}, {-0.98f, -0.18f}, {-0.98f, -0.32f} };
+        static const float TAIL[3][2] = { {0, -0.52f}, {0.42f, -0.92f}, {-0.42f, -0.92f} };
 
-        float sf = (float)size;
-        lv_point_t nose    = { PX(0,  sf * 0.8f),            PY(0,  sf * 0.8f) };
-        lv_point_t tail    = { PX(0, -sf * 0.8f),            PY(0, -sf * 0.8f) };
-        lv_point_t lwing   = { PX(-sf * 0.7f, 0),            PY(-sf * 0.7f, 0) };
-        lv_point_t rwing   = { PX( sf * 0.7f, 0),            PY( sf * 0.7f, 0) };
-        lv_point_t tleft   = { PX(-sf * 0.30f, -sf * 0.8f),  PY(-sf * 0.30f, -sf * 0.8f) };
-        lv_point_t tright  = { PX( sf * 0.30f, -sf * 0.8f),  PY( sf * 0.30f, -sf * 0.8f) };
-#undef PX
-#undef PY
+        lv_draw_rect_dsc_t fill;
+        lv_draw_rect_dsc_init(&fill);
+        fill.bg_color = color;
+        fill.bg_opa   = LV_OPA_COVER;
 
-        lv_draw_line_dsc_t ln;
-        lv_draw_line_dsc_init(&ln);
-        ln.color = color;
-        ln.width = 2;
-        ln.opa   = LV_OPA_COVER;
+        /* fuselage needs >= ~2 px width to be visible at small sizes */
+        float fw = (L * 0.13f < 1.6f) ? (1.6f / (L * 0.13f)) : 1.0f;
 
-        lv_draw_line(draw_ctx, &ln, &nose,  &tail);
-        lv_draw_line(draw_ctx, &ln, &lwing, &rwing);
-        lv_draw_line(draw_ctx, &ln, &tleft, &tright);
+#define XF(R, F) (lv_coord_t)(x + lroundf(((R) * ch + (F) * sh) * L))
+#define YF(R, F) (lv_coord_t)(y - lroundf(((F) * ch - (R) * sh) * L))
+        lv_point_t p[6];
+        for (int k = 0; k < 6; k++) { p[k].x = XF(FUS[k][0] * fw, FUS[k][1]); p[k].y = YF(FUS[k][0] * fw, FUS[k][1]); }
+        lv_draw_polygon(draw_ctx, &fill, p, 6);
+        for (int k = 0; k < 4; k++) { p[k].x = XF(WING[k][0], WING[k][1]);  p[k].y = YF(WING[k][0], WING[k][1]); }
+        lv_draw_polygon(draw_ctx, &fill, p, 4);
+        for (int k = 0; k < 3; k++) { p[k].x = XF(WING2[k][0], WING2[k][1]); p[k].y = YF(WING2[k][0], WING2[k][1]); }
+        lv_draw_polygon(draw_ctx, &fill, p, 3);
+        for (int k = 0; k < 3; k++) { p[k].x = XF(TAIL[k][0], TAIL[k][1]);  p[k].y = YF(TAIL[k][0], TAIL[k][1]); }
+        lv_draw_polygon(draw_ctx, &fill, p, 3);
+#undef XF
+#undef YF
     }
 
     if (selected)
@@ -546,10 +561,10 @@ static void DrawAircraft(
         switch (cls)
         {
         case AC_HELI:   ringRadius = 20; break;
-        case AC_SMALL:  ringRadius = 16; break;   /* clears size=8 → 12 */
-        case AC_MEDIUM: ringRadius = 20; break;   /* clears size=12 → 16 */
-        case AC_LARGE:  ringRadius = 26; break;   /* clears size=18 → 22 */
-        default:        ringRadius = 20; break;
+        case AC_SMALL:  ringRadius = 15; break;   /* clears size 10 */
+        case AC_MEDIUM: ringRadius = 18; break;   /* clears size 13 */
+        case AC_LARGE:  ringRadius = 23; break;   /* clears size 17 */
+        default:        ringRadius = 18; break;
         }
 
         lv_draw_arc_dsc_t ring;
@@ -670,6 +685,67 @@ static void draw_compass_and_scale(
     lv_draw_arc(draw_ctx, &home, &c, 4, 0, 360);
 }
 
+/* ---- label collision avoidance (reset every frame) ---- */
+#define LABEL_MAX 96
+static lv_area_t labelUsed[LABEL_MAX];
+static int labelUsedN = 0;
+
+static void LabelReset(void) { labelUsedN = 0; }
+
+static void LabelBlock(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2)
+{
+    if (labelUsedN < LABEL_MAX)
+        labelUsed[labelUsedN++] = (lv_area_t){ x1, y1, x2, y2 };
+}
+
+static bool LabelFree(const lv_area_t *r, int cx, int cy, int radius)
+{
+    /* every corner must be inside the scope */
+    int lim = (radius - 3) * (radius - 3);
+    lv_coord_t xs[2] = { r->x1, r->x2 }, ys[2] = { r->y1, r->y2 };
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++)
+        {
+            int dx = xs[i] - cx, dy = ys[j] - cy;
+            if (dx * dx + dy * dy > lim) return false;
+        }
+    for (int k = 0; k < labelUsedN; k++)
+        if (r->x1 <= labelUsed[k].x2 && r->x2 >= labelUsed[k].x1 &&
+            r->y1 <= labelUsed[k].y2 && r->y2 >= labelUsed[k].y1)
+            return false;
+    return true;
+}
+
+/* Try right, left, above, below the anchor (and diagonals). If `force`,
+   fall back to the right-hand spot even when it collides. */
+static bool LabelPlace(int cx, int cy, int radius, int ax, int ay,
+                       int w, int h, int off, bool force, lv_area_t *out)
+{
+    const int cand[8][2] = {
+        { off, -h / 2 }, { -off - w, -h / 2 },
+        { -w / 2, -off - h }, { -w / 2, off },
+        { off - 4, -off + 2 - h }, { -off + 4 - w, -off + 2 - h },
+        { off - 4, off - 2 }, { -off + 4 - w, off - 2 },
+    };
+    for (int k = 0; k < 8; k++)
+    {
+        lv_area_t r = { ax + cand[k][0], ay + cand[k][1],
+                        ax + cand[k][0] + w - 1, ay + cand[k][1] + h - 1 };
+        if (LabelFree(&r, cx, cy, radius))
+        {
+            *out = r;
+            LabelBlock(r.x1 - 2, r.y1 - 1, r.x2 + 2, r.y2 + 1);
+            return true;
+        }
+    }
+    if (!force) return false;
+    /* forced: pick whichever side points back toward the centre */
+    int dx = (ax > cx) ? -off - w : off;
+    *out = (lv_area_t){ ax + dx, ay - h / 2, ax + dx + w - 1, ay - h / 2 + h - 1 };
+    LabelBlock(out->x1, out->y1, out->x2, out->y2);
+    return true;
+}
+
 static void radar_draw_cb(
     lv_event_t *e)
 {
@@ -759,33 +835,92 @@ static void radar_draw_cb(
         }
     }
 
-    /* aircraft: unselected first, selected last so it sits on top */
-    for (int pass = 0; pass < 2; pass++)
+    /* ---- aircraft ---- */
+    static lv_coord_t sx[MAX_AIRCRAFT], sy[MAX_AIRCRAFT];
+    static bool vis[MAX_AIRCRAFT];
+    for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
     {
-        for (int i = 0; i < gAircraftCount; i++)
+        int px, py;
+        vis[i] = gAircraft[i].valid && AircraftToRadar(&gAircraft[i], radius, &px, &py);
+        sx[i] = cx + px; sy[i] = cy + py;
+    }
+    /* unselected first, selected last so it sits on top */
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
+            if (vis[i] && ((i == selectedAircraft) == (pass == 1)))
+                DrawAircraft(draw_ctx, sx[i], sy[i], &gAircraft[i], i == selectedAircraft);
+
+    /* ---- labels, with simple collision avoidance ---- */
+    LabelReset();
+    {   /* keep labels off the N/E/S/W letters */
+        int e = radius - 14;
+        LabelBlock(cx - 8, cy - e - 9, cx + 8, cy - e + 9);
+        LabelBlock(cx - 8, cy + e - 9, cx + 8, cy + e + 9);
+        LabelBlock(cx + e - 8, cy - 9, cx + e + 8, cy + 9);
+        LabelBlock(cx - e - 8, cy - 9, cx - e + 8, cy + 9);
+    }
+    for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)   /* glyphs are obstacles */
+        if (vis[i]) LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);
+
+    const lv_font_t *f12 = &lv_font_montserrat_12;
+
+    /* selected aircraft: two-line data tag, placed first so it wins */
+    if (selectedAircraft >= 0 && selectedAircraft < gAircraftCount && vis[selectedAircraft])
+    {
+        const Aircraft *a = &gAircraft[selectedAircraft];
+        char l1[20], l2[32];
+        snprintf(l1, sizeof(l1), "%s", a->callsign[0] ? a->callsign : a->icao24);
+        if (a->onGround)
+            snprintf(l2, sizeof(l2), "on ground");
+        else if (GetUnitsImperial())
+            snprintf(l2, sizeof(l2), "%.0f ft  %.0f mph", a->predictedAltitude * 3.28084f, a->velocity * 2.23694f);
+        else
+            snprintf(l2, sizeof(l2), "%.0f m  %.0f km/h", a->predictedAltitude, a->velocity * 3.6f);
+
+        lv_point_t s1, s2;
+        lv_txt_get_size(&s1, l1, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_txt_get_size(&s2, l2, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int w = LV_MAX(s1.x, s2.x) + 12, h = s1.y + s2.y + 6;
+        lv_area_t box;
+        if (LabelPlace(cx, cy, radius, sx[selectedAircraft], sy[selectedAircraft], w, h, 24, true, &box))
         {
-            Aircraft *a = &gAircraft[i];
-            if (!a->valid) continue;
-            bool sel = (i == selectedAircraft);
-            if (sel != (pass == 1)) continue;
+            lv_draw_rect_dsc_t bg;
+            lv_draw_rect_dsc_init(&bg);
+            bg.bg_color = lv_color_hex(UI_C_SURFACE);
+            bg.bg_opa = 230;
+            bg.radius = 4;
+            bg.border_color = lv_color_hex(UI_C_SELECT);
+            bg.border_width = 1;
+            bg.border_opa = 160;
+            lv_draw_rect(draw_ctx, &bg, &box);
 
-            int px, py;
-            if (!AircraftToRadar(a, radius, &px, &py)) continue;
+            lv_draw_label_dsc_t t;
+            lv_draw_label_dsc_init(&t);
+            t.font = f12;
+            t.color = lv_color_hex(UI_C_SELECT);
+            lv_area_t r1 = { box.x1 + 6, box.y1 + 3, box.x2, box.y1 + 3 + s1.y };
+            lv_draw_label(draw_ctx, &t, &r1, l1, NULL);
+            t.color = lv_color_hex(UI_C_TEXT);
+            lv_area_t r2 = { box.x1 + 6, r1.y2, box.x2, r1.y2 + s2.y };
+            lv_draw_label(draw_ctx, &t, &r2, l2, NULL);
+        }
+    }
 
-            DrawAircraft(draw_ctx, cx + px, cy + py, a, sel);
-
-            if ((showAircraftLabels || sel) && strlen(a->callsign) > 0)
-            {
-                lv_draw_label_dsc_t label;
-                lv_draw_label_dsc_init(&label);
-                label.color = lv_color_hex(sel ? UI_C_SELECT : UI_C_TEXT_2);
-                label.font  = &lv_font_montserrat_12;
-                int off = sel ? 26 : 17;
-                lv_area_t txt_area = {
-                    .x1 = cx + px + off, .y1 = cy + py - 8,
-                    .x2 = cx + px + off + 80, .y2 = cy + py + 8};
-                lv_draw_label(draw_ctx, &label, &txt_area, a->callsign, NULL);
-            }
+    /* everyone else: callsign only, dropped if there is no free spot */
+    if (showAircraftLabels)
+    {
+        lv_draw_label_dsc_t t;
+        lv_draw_label_dsc_init(&t);
+        t.font = f12;
+        t.color = lv_color_hex(UI_C_TEXT_2);
+        for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
+        {
+            if (!vis[i] || i == selectedAircraft || !gAircraft[i].callsign[0]) continue;
+            lv_point_t ts;
+            lv_txt_get_size(&ts, gAircraft[i].callsign, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            lv_area_t box;
+            if (LabelPlace(cx, cy, radius, sx[i], sy[i], ts.x + 2, ts.y, 16, false, &box))
+                lv_draw_label(draw_ctx, &t, &box, gAircraft[i].callsign, NULL);
         }
     }
 }

@@ -9,6 +9,7 @@ extern char selectedIcao24[16];
 Aircraft *Radar_GetSelectedAircraft(void);
 
 void Radar_ReconcileSelection(void);
+void Radar_AutoSelect(void);
 
 void Radar_Init(void);
 

@@ -349,12 +349,16 @@ static lv_obj_t *s1_step_btn(lv_obj_t *parent, const char *glyph, lv_obj_t **out
 /* one cell of the 2x2 data grid: caption above value. Returns the value label. */
 static lv_obj_t *s1_metric(lv_obj_t *grid, const char *caption, lv_obj_t **out_cell, lv_obj_t **out_caption)
 {
+    /* right-hand column holds the longer values ("+1089 fpm", "1234 km/h") */
+    static int col = 0;
     lv_obj_t *cell = s1_box(grid);
-    lv_obj_set_size(cell, lv_pct(48), LV_SIZE_CONTENT);
+    lv_obj_set_size(cell, lv_pct(col++ % 2 == 0 ? 44 : 55), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(cell, 1, 0);
     lv_obj_t *cap = s1_caption(cell, caption);
-    lv_obj_t *val = s1_label(cell, "--", &lv_font_montserrat_20, UI_C_TEXT);  /* em dash */
+    lv_obj_t *val = s1_label(cell, "--", &lv_font_montserrat_20, UI_C_TEXT);
+    lv_obj_set_width(val, lv_pct(100));
+    lv_label_set_long_mode(val, LV_LABEL_LONG_DOT);   /* never clip mid-glyph */  /* em dash */
     if (out_cell) *out_cell = cell;
     if (out_caption) *out_caption = cap;
     return val;

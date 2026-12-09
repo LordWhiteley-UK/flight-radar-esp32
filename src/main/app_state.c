@@ -67,6 +67,7 @@ void UpdateSelectedAircraftUI(void)
     if (!a) {
         /* No aircraft selected: neutral placeholders (not design-time stubs). */
         lv_label_set_text(uic_LabelCraftName, "--");
+        lv_obj_set_style_text_color(uic_LabelCraftName, lv_color_hex(UI_C_TEXT_3), 0);
         lv_label_set_text(uic_LabelCraftSpeed, "--");
         lv_label_set_text(uic_LabelCraftAlt, "--");
         lv_label_set_text(uic_LabelCraftHeading, "--");
@@ -80,6 +81,7 @@ void UpdateSelectedAircraftUI(void)
         return;
     }
 
+    lv_obj_set_style_text_color(uic_LabelCraftName, lv_color_hex(UI_C_SELECT), 0);
     lv_label_set_text(
         uic_LabelCraftName,
         (a->callsign[0] != '\0') ? a->callsign : a->icao24);
@@ -349,7 +351,11 @@ void AppState_UpdateAgeLabel(void)
 
     extern lv_obj_t * ui_LabelAPIRefreshBig;
     if (ui_LabelAPIRefreshBig) {
-        if (age >= 9999) lv_label_set_text(ui_LabelAPIRefreshBig, "No data");
+        if (age >= 9999) {
+            lv_label_set_text(ui_LabelAPIRefreshBig, "Waiting for data");
+            lv_obj_set_style_text_color(ui_LabelAPIRefreshBig, lv_color_hex(UI_C_TEXT_3), LV_PART_MAIN);
+            return;
+        }
         else lv_label_set_text_fmt(ui_LabelAPIRefreshBig, "Updated %us ago", (unsigned)age);
         lv_color_t c = (age > 60) ? lv_color_hex(UI_C_ERR)
                                   : lv_color_hex(UI_C_OK);
@@ -385,6 +391,10 @@ void AppState_SweepTimerCb(lv_timer_t *t)
 void AppState_AircraftUiTimerCb(lv_timer_t *t)
 {
     (void)t;
+    /* Runs in the LVGL task, so it is the reliable place to re-match the
+       selection after the fetch task rebuilt gAircraft[] (the fetch task's
+       own reconcile can miss its lock) and to auto-pick when empty. */
+    Radar_ReconcileSelection();
     UpdateSelectedAircraftUI();
     AppState_UpdateAgeLabel();
 
