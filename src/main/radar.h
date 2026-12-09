@@ -10,6 +10,7 @@ Aircraft *Radar_GetSelectedAircraft(void);
 
 void Radar_ReconcileSelection(void);
 void Radar_AutoSelect(void);
+int  Radar_CountInRange(void);
 
 void Radar_Init(void);
 

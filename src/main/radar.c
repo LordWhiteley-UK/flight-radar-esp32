@@ -52,6 +52,24 @@ void Radar_SetTrail(bool on)
     Radar_ClearTrail();
 }
 
+/* True when the aircraft lies inside the range ring (i.e. is drawn). */
+static bool InRange(const Aircraft *a)
+{
+    float kLon = cosf(radarCenterLat * 3.14159265f / 180.0f);
+    float dLat = a->predictedLat - radarCenterLat;
+    float dLon = (a->predictedLon - radarCenterLon) * kLon;
+    return (dLat * dLat + dLon * dLon) * (111.32f * 111.32f) <= radarRadiusKm * radarRadiusKm;
+}
+
+/* Number of valid aircraft inside the range ring (what the scope shows). */
+int Radar_CountInRange(void)
+{
+    int n = 0;
+    for (int i = 0; i < gAircraftCount; i++)
+        if (gAircraft[i].valid && InRange(&gAircraft[i])) n++;
+    return n;
+}
+
 /* Select the aircraft nearest the receiver, preferring airborne ones
    (a parked aircraft is a dull default). Clears the selection if there
    is nothing valid to pick. */
@@ -67,9 +85,12 @@ void Radar_AutoSelect(void)
             const Aircraft *a = &gAircraft[i];
             if (!a->valid) continue;
             if (pass == 0 && a->onGround) continue;
-            float dLat = a->predictedLat - radarCenterLat;   /* equirectangular: fine for ranking */
+            float dLat = a->predictedLat - radarCenterLat;   /* equirectangular: fine at radar ranges */
             float dLon = (a->predictedLon - radarCenterLon) * kLon;
             float d2 = dLat * dLat + dLon * dLon;
+            /* only aircraft actually drawn on the scope: OpenSky's query box is
+               square, so its corners return aircraft beyond the range ring */
+            if (!InRange(a)) continue;
             if (d2 < bestD2) { bestD2 = d2; best = i; }
         }
     }
@@ -112,6 +133,8 @@ void Radar_ReconcileSelection(void)
         size_t gotLen = strnlen(got, sizeof(gAircraft[i].icao24));
         if (gotLen == wantLen && memcmp(got, selectedIcao24, wantLen) == 0)
         {
+            if (!InRange(&gAircraft[i]))
+                break;                      /* flew off the scope: pick another */
             selectedAircraft = i;
             return;
         }
@@ -893,6 +916,18 @@ static void radar_draw_cb(
         LabelBlock(cx - 8, cy + e - 9, cx + 8, cy + e + 9);
         LabelBlock(cx + e - 8, cy - 9, cx + e + 8, cy + 9);
         LabelBlock(cx - e - 8, cy - 9, cx - e + 8, cy + 9);
+    }
+    {   /* ...and off the range-ring numbers on the NE radial (see draw_compass_and_scale) */
+        float s45 = 0.70710678f;
+        for (int k = 1; k <= 3; k++)
+        {
+            int r = radius * k / 4 + 9;
+            int px = cx + (int)(s45 * r) + 6, py = cy - (int)(s45 * r) - 2;
+            LabelBlock(px - 12, py - 8, px + 12, py + 8);
+        }
+        int r = radius + 16;
+        int px = cx + (int)(s45 * r) + 8, py = cy - (int)(s45 * r);
+        LabelBlock(px - 24, py - 8, px + 24, py + 8);
     }
     for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)   /* glyphs are obstacles */
         if (vis[i]) LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);

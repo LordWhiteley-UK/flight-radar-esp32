@@ -62,7 +62,7 @@ void UpdateSelectedAircraftUI(void)
 {
     Aircraft *a = Radar_GetSelectedAircraft();
 
-    lv_label_set_text_fmt(uic_LabelPlaneCount, "%d aircraft tracked", gAircraftCount);
+    lv_label_set_text_fmt(uic_LabelPlaneCount, "%d aircraft in range", Radar_CountInRange());
 
     if (!a) {
         /* No aircraft selected: neutral placeholders (not design-time stubs). */
@@ -77,7 +77,8 @@ void UpdateSelectedAircraftUI(void)
         }
         if (ui_LabelCraftDist)    lv_label_set_text(ui_LabelCraftDist, "--");
         if (ui_LabelCraftBearing) lv_label_set_text(ui_LabelCraftBearing, "--");
-        lv_label_set_text(uic_LabelCraftOrigin, "Tap an aircraft");
+        lv_label_set_text(uic_LabelCraftOrigin,
+                          Radar_CountInRange() ? "Tap an aircraft" : "No aircraft in range");
         return;
     }
 
