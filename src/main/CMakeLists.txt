@@ -12,6 +12,7 @@ idf_component_register(
     "opensky_client.c"
     "webserver.c"
     "radar.c"
+    "airports.c"
     "app_state.c"
     SRCS ${app_sources}
     ${SRC_UI}

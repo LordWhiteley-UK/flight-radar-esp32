@@ -292,6 +292,10 @@ void Radar_TapSelect(lv_event_t *e)
 	lv_point_t pt;
 	lv_indev_get_point(indev, &pt);
 
+	/* an airport under the finger shows its name instead of selecting */
+	if (Radar_TapAirport(pt.x, pt.y))
+		return;
+
 	int idx =
 		Radar_PickAircraft(
 			pt.x,

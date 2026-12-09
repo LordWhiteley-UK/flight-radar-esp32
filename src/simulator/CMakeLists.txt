@@ -29,6 +29,7 @@ set(MAIN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../main)
 
 set(CORE_SRCS
     ${MAIN_DIR}/radar.c
+    ${MAIN_DIR}/airports.c
     ${MAIN_DIR}/opensky_client.c
     ${MAIN_DIR}/app_state.c)
 

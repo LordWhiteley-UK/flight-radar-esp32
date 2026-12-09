@@ -273,7 +273,26 @@ Open **⚙ Settings → Display**:
 
 ![Display styles](docs/images/styles.png)
 
-**System** settings: imperial/metric units, callsign labels on/off, location, change or forget Wi-Fi, forget the OpenSky key.
+**System** settings: imperial/metric units, callsign labels on/off, **airports on/off**, location, change or forget Wi-Fi, forget the OpenSky key.
+
+### Adding your local airports
+
+Airports appear on the radar as a small ring with a bar showing the runway direction, labelled with a code (EGHH Bournemouth and EGHI Southampton are included as examples). They're only drawn when they're inside the range ring. **Tap an airport** to show its full name and distance for a few seconds. Turn them on or off under **Settings → Show airports**.
+
+To add your own, edit the table in **`src/main/airports.c`** and rebuild (Route B). You can copy positions straight from a chart in degrees and decimal minutes:
+
+```c
+const Airport gAirports[] = {
+    /* label   name           latitude          longitude        runway */
+    { "EGHH", "Bournemouth", AP_N(50, 46.8), AP_W(1, 50.6),   75 },   /* N50-46.8 W001-50.6, RWY 08/26 */
+    { "EGHI", "Southampton", AP_N(50, 57.0), AP_W(1, 21.4),   19 },   /* N50-57.0 W001-21.4, RWY 02/20 */
+    { "EGLL", "Heathrow",    AP_N(51, 28.6), AP_W(0, 27.6),   90 },   /* add as many as you like */
+};
+```
+
+- `AP_N` / `AP_S` take latitude and `AP_E` / `AP_W` take longitude, as `(degrees, minutes)`. Plain decimals such as `51.4775f, -0.4614f` work too.
+- **runway** is the *true* bearing of the main runway (either end, e.g. `75` for runway 08/26), or `-1` to draw just the ring.
+- **label** is the text shown on the radar. Keep it short: an ICAO or IATA code, or a short name.
 
 ---
 
@@ -309,6 +328,7 @@ All of these update methods **keep your settings**.
 | **Clock shows `--:--`** | The time hasn't synced yet. It needs Wi-Fi and usually syncs within a minute. Auto night mode waits for it. |
 | **Clock is an hour (or more) out** | The time zone is set at build time, UK time with automatic summer time by default. Change `FT_TIMEZONE` near the top of `src/main/main.c` (examples for other regions are listed there) and rebuild with Route B. |
 | **Night mode doesn't switch on** | Check that **Auto night mode** is on, the clock shows the right time, and the **From/To** times cover the current time. If From equals To, night mode never runs. |
+| **An airport doesn't show** | Check that it's inside the current range, that **Show airports** is on, and that the longitude uses `AP_W` for west (or a negative decimal). |
 | **Night style is very dim / brightness looks wrong** | Backlight control is written for the CrowPanel **V1.3** controller. Other hardware revisions may need different values in `platform_set_backlight()` (`src/main/platform_esp32.c`). |
 | **Windows build fails with path errors** | Move the repo to a short path without spaces, outside OneDrive. |
 

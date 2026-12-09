@@ -15,6 +15,7 @@
 #include "replay.h"
 #include "ui.h"
 #include "ui_style.h"
+#include "airports.h"
 #include "radar.h"
 #include "opensky_client.h"
 #include "main.h"
@@ -77,6 +78,7 @@ int main(int argc, char **argv)
 
     if (platform_lvgl_lock(-1)) {
         UI_ThemeLoad();
+        Airports_Load();
         ui_init();
         UI_ThemeStartTimer();
         Radar_AttachToObject(uic_Imageradar);

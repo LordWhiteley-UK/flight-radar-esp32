@@ -13,6 +13,7 @@ Every change was checked on real hardware.
 - **Selected-aircraft data tag** on the radar (callsign, altitude, speed).
 - **Auto-select** of the nearest airborne aircraft, so the info panel is never blank.
 - **Two-column Settings** (Display / System), with the trail toggle restored.
+- **Airport markers:** a ring plus a runway-direction bar and a label, drawn under the aircraft. Labels take part in collision avoidance. **Tap an airport** to show its full name and distance for 6 s. A *Show airports* switch is in Settings. The aircraft tap radius is reduced from 60 px to 30 px to match the new silhouettes. The table lives in `src/main/airports.c` and accepts degrees + decimal minutes (`AP_N(50, 46.8)`). Bournemouth (EGHH) and Southampton (EGHI) are included.
 - **Time zone** setting (`FT_TIMEZONE`, POSIX TZ string; UK with automatic summer time by default). The clock previously ran on UTC.
 - **Prebuilt firmware** in GitHub Releases, plus a browser-flashing route in [INSTALL.md](INSTALL.md).
 

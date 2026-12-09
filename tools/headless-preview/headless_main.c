@@ -13,6 +13,7 @@
 #include "main.h"
 #include "platform.h"
 #include "ui_style.h"
+#include "airports.h"
 extern lv_obj_t *ui_ContainerSSIDs, *ui_DialogCoord, *ui_DialogConfigReq, *ui_LabelWaitingBanner;
 
 uint32_t g_sim_ms = 1;
@@ -55,6 +56,7 @@ int main(int argc, char **argv) {
 
     /* FT_THEME=0..3 and FT_COLOUR=0/1 pick the style for this render */
     UI_ThemeLoad();
+    Airports_Load();
     if (getenv("FT_THEME"))  UI_ThemeSet((uint8_t)atoi(getenv("FT_THEME")));
     if (getenv("FT_COLOUR")) UI_ColourModeSet((uint8_t)atoi(getenv("FT_COLOUR")));
     ui_init();

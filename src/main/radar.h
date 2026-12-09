@@ -11,6 +11,7 @@ Aircraft *Radar_GetSelectedAircraft(void);
 void Radar_ReconcileSelection(void);
 void Radar_AutoSelect(void);
 int  Radar_CountInRange(void);
+bool Radar_TapAirport(int screenX, int screenY);   /* true = tap was on an airport */
 
 void Radar_Init(void);
 

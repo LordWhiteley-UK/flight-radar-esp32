@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "ui.h"   /* LV_IMG_DECLARE(ui_img_aircraft_*_png) */
 #include "ui_style.h"
+#include "airports.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -753,6 +754,72 @@ static void draw_compass_and_scale(
     lv_draw_arc(draw_ctx, &home, &c, 4, 0, 360);
 }
 
+/* ---- tap-to-reveal airport names ---- */
+#define AP_REVEAL_MS 6000
+static int      apReveal = -1;          /* index into gAirports, -1 = none */
+static uint32_t apRevealUntil = 0;
+
+/* Called from the radar tap handler. Returns true if the tap landed on an
+   airport (closer than any aircraft), in which case its name tag is shown
+   for a few seconds. Any other tap hides the tag. */
+bool Radar_TapAirport(int screenX, int screenY)
+{
+    if (!radarObject) return false;
+    lv_area_t area;
+    lv_obj_get_content_coords(radarObject, &area);
+    int w = area.x2 - area.x1, h = area.y2 - area.y1;
+    int cx = area.x1 + w / 2, cy = area.y1 + h / 2, radius = LV_MIN(w, h) / 2;
+
+    int best = -1, bestD2 = 24 * 24;                  /* airport hit radius */
+    for (int k = 0; Airports_Visible() && k < gAirportCount; k++)
+    {
+        int x, y;
+        if (!LatLonToRadar(gAirports[k].lat, gAirports[k].lon, radius - 8, &x, &y, NULL)) continue;
+        int dx = cx + x - screenX, dy = cy + y - screenY, d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; best = k; }
+    }
+    if (best >= 0)                                    /* an aircraft right on top wins */
+    {
+        for (int i = 0; i < gAircraftCount; i++)
+        {
+            int px, py;
+            if (!gAircraft[i].valid || !AircraftToRadar(&gAircraft[i], radius, &px, &py)) continue;
+            int dx = cx + px - screenX, dy = cy + py - screenY;
+            if (dx * dx + dy * dy < bestD2) { best = -1; break; }
+        }
+    }
+    bool hit = best >= 0;
+    bool changed = hit || apReveal >= 0;
+    apReveal = best;
+    apRevealUntil = platform_now_ms() + AP_REVEAL_MS;
+    if (changed) Radar_Refresh();
+    return hit;
+}
+
+/* Airport marker: a short runway bar at its true bearing through a small
+   ring, in a neutral colour so it never reads as an aircraft. */
+static void DrawAirport(lv_draw_ctx_t *draw_ctx, int x, int y, int runway_deg)
+{
+    if (runway_deg >= 0)
+    {
+        float r = runway_deg * 0.0174532925f;
+        int dx = (int)lroundf(sinf(r) * 10.0f), dy = (int)lroundf(-cosf(r) * 10.0f);
+        lv_draw_line_dsc_t rw;
+        lv_draw_line_dsc_init(&rw);
+        rw.color = lv_color_hex(UI_C_TEXT_2);
+        rw.width = 3;
+        rw.round_start = rw.round_end = 1;
+        lv_point_t a = { x - dx, y - dy }, b = { x + dx, y + dy };
+        lv_draw_line(draw_ctx, &rw, &a, &b);
+    }
+    lv_draw_arc_dsc_t ring;
+    lv_draw_arc_dsc_init(&ring);
+    ring.color = lv_color_hex(UI_C_TEXT_2);
+    ring.width = 2;
+    lv_point_t c = { x, y };
+    lv_draw_arc(draw_ctx, &ring, &c, 6, 0, 360);
+}
+
 /* ---- label collision avoidance (reset every frame) ---- */
 #define LABEL_MAX 96
 static lv_area_t labelUsed[LABEL_MAX];
@@ -895,6 +962,20 @@ static void radar_draw_cb(
         }
     }
 
+    /* ---- airports (drawn under the aircraft) ---- */
+    #define AP_MAX 32
+    static lv_coord_t apx[AP_MAX], apy[AP_MAX];
+    static bool apv[AP_MAX];
+    int apn = gAirportCount < AP_MAX ? gAirportCount : AP_MAX;
+    for (int k = 0; k < apn; k++)
+    {
+        int x = 0, y = 0;
+        apv[k] = Airports_Visible() &&
+                 LatLonToRadar(gAirports[k].lat, gAirports[k].lon, radius - 8, &x, &y, NULL);
+        apx[k] = cx + x; apy[k] = cy + y;
+        if (apv[k]) DrawAirport(draw_ctx, apx[k], apy[k], gAirports[k].runway_deg);
+    }
+
     /* ---- aircraft ---- */
     static lv_coord_t sx[MAX_AIRCRAFT], sy[MAX_AIRCRAFT];
     static bool vis[MAX_AIRCRAFT];
@@ -933,8 +1014,48 @@ static void radar_draw_cb(
     }
     for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)   /* glyphs are obstacles */
         if (vis[i]) LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);
+    for (int k = 0; k < apn; k++)                                     /* ...and so are airports */
+        if (apv[k]) LabelBlock(apx[k] - 10, apy[k] - 10, apx[k] + 10, apy[k] + 10);
 
     const lv_font_t *f12 = &lv_font_montserrat_12;
+
+    /* tapped airport: name tag, placed first (the user just asked for it) */
+    if (apReveal >= 0 && apReveal < apn && apv[apReveal] &&
+        (int32_t)(apRevealUntil - platform_now_ms()) > 0)
+    {
+        const Airport *ap = &gAirports[apReveal];
+        char l2[32];
+        float dLat = ap->lat - radarCenterLat;
+        float dLon = (ap->lon - radarCenterLon) * cosf(radarCenterLat * 0.0174532925f);
+        float km = sqrtf(dLat * dLat + dLon * dLon) * 111.32f;
+        if (GetUnitsImperial()) snprintf(l2, sizeof(l2), "%s  %.1f mi", ap->label, km * 0.621371f);
+        else                    snprintf(l2, sizeof(l2), "%s  %.1f km", ap->label, km);
+        lv_point_t s1, s2;
+        lv_txt_get_size(&s1, ap->name, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_txt_get_size(&s2, l2, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int w = LV_MAX(s1.x, s2.x) + 12, h = s1.y + s2.y + 6;
+        lv_area_t box;
+        if (LabelPlace(cx, cy, radius, apx[apReveal], apy[apReveal], w, h, 16, true, &box))
+        {
+            lv_draw_rect_dsc_t bg;
+            lv_draw_rect_dsc_init(&bg);
+            bg.bg_color = lv_color_hex(UI_C_SURFACE);
+            bg.bg_opa = 235;
+            bg.radius = 4;
+            bg.border_color = lv_color_hex(UI_C_TEXT_2);
+            bg.border_width = 1;
+            lv_draw_rect(draw_ctx, &bg, &box);
+            lv_draw_label_dsc_t t;
+            lv_draw_label_dsc_init(&t);
+            t.font = f12;
+            t.color = lv_color_hex(UI_C_TEXT);
+            lv_area_t r1 = { box.x1 + 6, box.y1 + 3, box.x2, box.y1 + 3 + s1.y };
+            lv_draw_label(draw_ctx, &t, &r1, ap->name, NULL);
+            t.color = lv_color_hex(UI_C_TEXT_2);
+            lv_area_t r2 = { box.x1 + 6, r1.y2, box.x2, r1.y2 + s2.y };
+            lv_draw_label(draw_ctx, &t, &r2, l2, NULL);
+        }
+    }
 
     /* selected aircraft: two-line data tag, placed first so it wins */
     if (selectedAircraft >= 0 && selectedAircraft < gAircraftCount && vis[selectedAircraft])
@@ -975,6 +1096,25 @@ static void radar_draw_cb(
             t.color = lv_color_hex(UI_C_TEXT);
             lv_area_t r2 = { box.x1 + 6, r1.y2, box.x2, r1.y2 + s2.y };
             lv_draw_label(draw_ctx, &t, &r2, l2, NULL);
+        }
+    }
+
+    /* airport labels: after the selected tag, before ordinary callsigns */
+    {
+        lv_draw_label_dsc_t t;
+        lv_draw_label_dsc_init(&t);
+        t.font = f12;
+        t.color = lv_color_hex(UI_C_TEXT_2);
+        t.letter_space = 1;
+        bool revealing = (int32_t)(apRevealUntil - platform_now_ms()) > 0;
+        for (int k = 0; k < apn; k++)
+        {
+            if (!apv[k] || (revealing && k == apReveal)) continue;
+            lv_point_t ts;
+            lv_txt_get_size(&ts, gAirports[k].label, f12, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            lv_area_t box;
+            if (LabelPlace(cx, cy, radius, apx[k], apy[k], ts.x + 2, ts.y, 14, false, &box))
+                lv_draw_label(draw_ctx, &t, &box, gAirports[k].label, NULL);
         }
     }
 
@@ -1041,12 +1181,10 @@ int Radar_PickAircraft(
             height) /
         2;
 
-    /* finger-tap tolerance (squared). The aircraft sprites are now
-       up to 96 px across for AC_LARGE, so the tap-tolerance needs to
-       be at least half the largest sprite diagonal (~68 px). 60 px
-       gives a comfortable hit area without making the radar feel
-       inaccurate. */
-    const int tolPx = 60;
+    /* finger-tap tolerance: the silhouettes are <= ~34 px across, so 30 px
+       is a comfortable target without stealing taps from nearby airports
+       (the old 60 px dated from 96 px sprites). */
+    const int tolPx = 30;
     int bestDist = tolPx * tolPx;
     int best = -1;
 

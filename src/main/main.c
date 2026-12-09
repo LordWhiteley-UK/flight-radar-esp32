@@ -42,6 +42,7 @@
 #include "opensky_client.h"
 #include "webserver.h"
 #include "radar.h"
+#include "airports.h"
 #include "main.h"
 #include "platform.h"
 
@@ -728,6 +729,7 @@ void app_main()
     {
         LoadUnits();
         LoadTrail();
+        Airports_Load();
         LoadRefreshInterval();
 
         float lat = 50.881130f, lon = -1.265500f, range = 50.0f;

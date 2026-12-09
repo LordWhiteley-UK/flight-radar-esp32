@@ -11,6 +11,7 @@
 #include "../ui.h"
 #include "../ui_style.h"
 #include "radar.h"   /* showSelectedTrail */
+#include "airports.h"
 
 lv_obj_t * ui_Screen3 = NULL;
 lv_obj_t * ui_Button4 = NULL;       /* back (X) */
@@ -57,6 +58,8 @@ lv_obj_t * ui_Label28 = NULL;
 lv_obj_t * ui_KeyboardCoord = NULL;
 lv_obj_t * ui_LabelChangeWifi = NULL;
 /* display column (themes / colours / auto-night / trail) */
+lv_obj_t * ui_RowAirports = NULL;
+lv_obj_t * ui_SwitchAirportsRow = NULL;
 lv_obj_t * ui_ColDisplay = NULL;
 lv_obj_t * ui_ColSystem = NULL;
 lv_obj_t * ui_RowTheme = NULL;
@@ -130,6 +133,13 @@ void ui_Screen3_refresh_night(void)
     /* grey the steppers out while auto-night is off */
     if (ui_NightBar)
         lv_obj_set_style_opa(ui_NightBar, UI_AutoNightGet() ? LV_OPA_COVER : LV_OPA_40, 0);
+}
+
+static void ui_event_SwitchAirports(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    Airports_SetVisible(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    Radar_Refresh();
 }
 
 static void ui_event_SwitchNight(lv_event_t * e)
@@ -319,6 +329,9 @@ void ui_Screen3_screen_init(void)
     ui_RowLabels = make_row(ui_ColSystem, "Show labels", &ui_LabelLabelsRow);
     ui_SwitchLabelsRow = make_switch(ui_RowLabels, true);
 
+    ui_RowAirports = make_row(ui_ColSystem, "Show airports", NULL);
+    ui_SwitchAirportsRow = make_switch(ui_RowAirports, Airports_Visible());
+
 
     /* Coordinates */
     ui_RowCoords = lv_obj_create(ui_ColSystem);
@@ -489,6 +502,7 @@ void ui_Screen3_screen_init(void)
     lv_obj_add_event_cb(ui_SwitchLabelsRow, ui_event_Switch3, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_SwitchTrailRow, ui_event_SwitchTrail, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_SwitchNightRow, ui_event_SwitchNight, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(ui_SwitchAirportsRow, ui_event_SwitchAirports, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_SegTheme, ui_event_SegTheme, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_SegColour, ui_event_SegColour, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(ui_ButtonEditCoords, ui_event_Button3, LV_EVENT_ALL, NULL);
@@ -520,7 +534,7 @@ void ui_Screen3_apply_style(void)
     ui_style_btn(ui_Button4, false);
     lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_20, 0);
     lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi,
-                         ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour };
+                         ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour, ui_RowAirports };
     for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         ui_style_card(rows[i]);
         lv_obj_set_style_pad_hor(rows[i], 16, 0);
@@ -570,6 +584,7 @@ void ui_Screen3_apply_style(void)
     ui_style_text(ui_LabelNightTo,   &lv_font_montserrat_14, UI_C_TEXT);
     ui_Screen3_refresh_night();
     ui_style_switch(ui_SwitchNightRow);
+    ui_style_switch(ui_SwitchAirportsRow);
     ui_style_switch(ui_SwitchTrailRow);
     ui_style_switch(ui_SwitchUnitsRow);
     ui_style_switch(ui_SwitchLabelsRow);
@@ -607,6 +622,7 @@ void ui_Screen3_screen_destroy(void)
 
     ui_Screen3 = NULL;
     ui_NightBar = NULL; ui_LabelNightFrom = NULL; ui_LabelNightTo = NULL;
+    ui_RowAirports = NULL; ui_SwitchAirportsRow = NULL;
     ui_Button4 = NULL;
     ui_Label24 = NULL;
     ui_SettingsTitle = NULL;
