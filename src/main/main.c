@@ -771,6 +771,13 @@ static void RadarPredictTask(
     }
 }
 
+static void LcdInitTask(void *caller)
+{
+    waveshare_esp32_s3_rgb_lcd_init();
+    xTaskNotifyGive((TaskHandle_t)caller);
+    vTaskDelete(NULL);
+}
+
 void app_main()
 {
     setenv("TZ", FT_TIMEZONE, 1);   /* before anything reads the clock */
@@ -788,7 +795,12 @@ void app_main()
     gpio_reset_pin(LCD_BL_PIN);
     gpio_set_direction(LCD_BL_PIN, GPIO_MODE_OUTPUT);
 
-    waveshare_esp32_s3_rgb_lcd_init(); // Initialize the Waveshare ESP32-S3 RGB LCD
+    /* The interrupts that feed the display run on the core that sets it up.
+       Use core 1: on core 0 they compete with Wi-Fi, and when one runs late
+       the rest of that frame, down to the bottom of the screen, shifts. */
+    xTaskCreatePinnedToCore(LcdInitTask, "lcd_init", 6144,
+                            xTaskGetCurrentTaskHandle(), 5, NULL, 1);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
     esp_err_t ret = nvs_flash_init();
 
@@ -849,6 +861,7 @@ void app_main()
         LoadTrail();
         Airports_Load();
         LoadRefreshInterval();
+        LoadLcdClock();
 
         float lat = 50.881130f, lon = -1.265500f, range = 50.0f;
         LoadRadarSettings(&lat, &lon, &range);

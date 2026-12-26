@@ -12,6 +12,7 @@
 #include "../ui_style.h"
 #include "radar.h"   /* showSelectedTrail */
 #include "airports.h"
+#include "main.h"      /* GetLcdClock */
 
 lv_obj_t * ui_Screen3 = NULL;
 lv_obj_t * ui_Button4 = NULL;       /* back (X) */
@@ -73,6 +74,9 @@ lv_obj_t * ui_NightBar = NULL;
 lv_obj_t * ui_LabelNightFrom = NULL;
 lv_obj_t * ui_LabelNightTo = NULL;
 static lv_obj_t *s3_nightBtns[4];
+static lv_obj_t *ui_RowLcdClock = NULL;
+static lv_obj_t *ui_LabelLcdClock = NULL;
+static lv_obj_t *s3_lcdBtns[2];
 static lv_obj_t *s3_nightCaps[2];
 lv_obj_t * ui_CapDisplay = NULL;
 lv_obj_t * ui_CapSystem = NULL;
@@ -156,6 +160,19 @@ static void ui_event_NightStep(lv_event_t * e)
     int k = (int)(intptr_t)lv_event_get_user_data(e);
     UI_NightWindowStep(k < 2, (k % 2) ? +1 : -1);
     ui_Screen3_refresh_night();
+}
+
+void ui_Screen3_refresh_lcd_clock(void)
+{
+    if (ui_LabelLcdClock) lv_label_set_text_fmt(ui_LabelLcdClock, "%d MHz", GetLcdClock());
+}
+
+/* user_data: -1 or +1 */
+static void ui_event_LcdClockStep(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+    SetLcdClock(GetLcdClock() + (int)(intptr_t)lv_event_get_user_data(e));
+    ui_Screen3_refresh_lcd_clock();
 }
 
 // build funtions
@@ -419,6 +436,32 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_align(ui_Label10, LV_ALIGN_CENTER);
     lv_label_set_text(ui_Label10, "Forget key");
 
+    /* Screen clock: for a panel whose picture isn't steady */
+    ui_RowLcdClock = make_row(ui_ColSystem, "Screen clock (if jittery)", NULL);
+    for (int d = 0; d < 2; d++) {
+        lv_obj_t *b = lv_btn_create(ui_RowLcdClock);
+        lv_obj_set_size(b, 36, 32);
+        lv_obj_set_align(b, LV_ALIGN_RIGHT_MID);
+        lv_obj_set_x(b, d ? 0 : -106);
+        lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t *l = lv_label_create(b);
+        lv_label_set_text(l, d ? LV_SYMBOL_PLUS : LV_SYMBOL_MINUS);
+        lv_obj_center(l);
+        s3_lcdBtns[d] = b;
+        lv_obj_add_event_cb(b, ui_event_LcdClockStep, LV_EVENT_CLICKED, (void *)(intptr_t)(d ? 1 : -1));
+    }
+    ui_LabelLcdClock = lv_label_create(ui_RowLcdClock);
+    lv_obj_set_width(ui_LabelLcdClock, 66);
+    lv_obj_set_style_text_align(ui_LabelLcdClock, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_align(ui_LabelLcdClock, LV_ALIGN_RIGHT_MID);
+    lv_obj_set_x(ui_LabelLcdClock, -38);
+    ui_Screen3_refresh_lcd_clock();
+
+    /* seven rows have to fit in this column (child 0 is its caption) */
+    lv_obj_set_style_pad_row(ui_ColSystem, 6, 0);
+    for (uint32_t i = 1; i < lv_obj_get_child_cnt(ui_ColSystem); i++)
+        lv_obj_set_height(lv_obj_get_child(ui_ColSystem, i), 46);
+
     /* ---- coordinate edit dialog (hidden overlay on this screen) ---- */
     ui_DialogCoord = lv_obj_create(ui_Screen3);
     lv_obj_set_height(ui_DialogCoord, 414);
@@ -534,7 +577,8 @@ void ui_Screen3_apply_style(void)
     ui_style_btn(ui_Button4, false);
     lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_20, 0);
     lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi,
-                         ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour, ui_RowAirports };
+                         ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour, ui_RowAirports,
+                         ui_RowLcdClock };
     for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         ui_style_card(rows[i]);
         lv_obj_set_style_pad_hor(rows[i], 16, 0);
@@ -576,6 +620,11 @@ void ui_Screen3_apply_style(void)
         ui_style_btn(s3_nightBtns[k], false);
         lv_obj_set_style_pad_all(s3_nightBtns[k], 0, 0);
     }
+    for (int k = 0; k < 2; k++) {
+        ui_style_btn(s3_lcdBtns[k], false);
+        lv_obj_set_style_pad_all(s3_lcdBtns[k], 0, 0);
+    }
+    ui_style_text(ui_LabelLcdClock, &lv_font_montserrat_14, UI_C_TEXT);
     for (int k = 0; k < 2; k++) {
         ui_style_text(s3_nightCaps[k], &lv_font_montserrat_12, UI_C_TEXT_3);
         lv_obj_set_style_text_letter_space(s3_nightCaps[k], 1, 0);
@@ -623,6 +672,7 @@ void ui_Screen3_screen_destroy(void)
     ui_Screen3 = NULL;
     ui_NightBar = NULL; ui_LabelNightFrom = NULL; ui_LabelNightTo = NULL;
     ui_RowAirports = NULL; ui_SwitchAirportsRow = NULL;
+    ui_RowLcdClock = NULL; ui_LabelLcdClock = NULL;
     ui_Button4 = NULL;
     ui_Label24 = NULL;
     ui_SettingsTitle = NULL;

@@ -8,6 +8,8 @@
 
 const char *TAG = "Home Clock";
 
+esp_lcd_panel_handle_t g_lcd_panel = NULL;   /* for platform_set_lcd_clock() */
+
 // VSYNC event callback function
 IRAM_ATTR static bool rgb_lcd_on_vsync_event(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *edata, void *user_ctx)
 {
@@ -129,6 +131,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init()
 
     // Create a new RGB panel with the specified configuration
     ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&panel_config, &panel_handle));
+    g_lcd_panel = panel_handle;
 
     ESP_LOGI(TAG, "Initialize RGB LCD panel"); // Log the initialization of the RGB LCD panel
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel_handle)); // Initialize the LCD panel

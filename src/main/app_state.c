@@ -437,3 +437,34 @@ void AppState_AircraftUiTimerCb(lv_timer_t *t)
         lv_label_set_text(uic_LabelClock, tm);
     }
 }
+
+/* ---------------- LCD pixel clock ---------------- */
+
+#define LCD_CLOCK_DEFAULT 16      /* Elecrow's value for this panel */
+#define LCD_CLOCK_MIN     12
+#define LCD_CLOCK_MAX     22      /* limit for 80 MHz octal PSRAM */
+
+static int lcdClockMhz = LCD_CLOCK_DEFAULT;
+
+int GetLcdClock(void) { return lcdClockMhz; }
+
+void SetLcdClock(int mhz)
+{
+    if (mhz < LCD_CLOCK_MIN) mhz = LCD_CLOCK_MIN;
+    if (mhz > LCD_CLOCK_MAX) mhz = LCD_CLOCK_MAX;
+    if (mhz == lcdClockMhz) return;
+    lcdClockMhz = mhz;
+    platform_set_lcd_clock(mhz);
+    platform_storage_set_i32("lcd", "clock", mhz);
+}
+
+void LoadLcdClock(void)
+{
+    int32_t v;
+    if (platform_storage_get_i32("lcd", "clock", &v) &&
+        v >= LCD_CLOCK_MIN && v <= LCD_CLOCK_MAX && v != lcdClockMhz) {
+        lcdClockMhz = (int)v;
+        platform_set_lcd_clock(lcdClockMhz);
+    }
+    ui_Screen3_refresh_lcd_clock();
+}

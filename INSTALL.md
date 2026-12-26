@@ -333,6 +333,7 @@ All of these update methods **keep your settings**.
 | **Screen stays black after flashing** | The board has no bootloader. Do a **full** install (merged file at `0x0`, `./flash.sh full`, or `idf.py flash`), then press RESET. |
 | **"Waiting for OpenSky data" never goes away** | OpenSky key missing or wrong. Re-enter it at `http://<board-ip>/`. To clear a bad key, open `http://<board-ip>/clear` or use **Settings → Forget key**. |
 | **Network list is empty / can't join** | Use a 2.4 GHz network. Move the board closer to the router. Use **Settings → Wi-Fi → Change** to retry. |
+| **The picture jitters or flickers** | Under **Settings → Screen clock**, step the value up or down until it is steady. 16 MHz is the default. |
 | **Clock shows `--:--`** | The time hasn't synced yet. It needs Wi-Fi and usually syncs within a minute. Auto night mode waits for it. |
 | **Clock is an hour (or more) out** | The time zone is set at build time, UK time with automatic summer time by default. Change `FT_TIMEZONE` near the top of `src/main/main.c` (examples for other regions are listed there) and rebuild with Route B. |
 | **Night mode doesn't switch on** | Check that **Auto night mode** is on, the clock shows the right time, and the **From/To** times cover the current time. If From equals To, night mode never runs. |

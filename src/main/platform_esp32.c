@@ -20,6 +20,7 @@
 #include "nvs_flash.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
+#include "esp_lcd_panel_rgb.h"
 
 #include "lvgl_port.h"
 
@@ -284,6 +285,14 @@ void platform_set_backlight(uint8_t percent)
     if (percent > 100) percent = 100;
     /* V1.3 scale is inverted: 0 = brightest, 244 = dimmest (245 = off) */
     i2c_write_byte(0x30, (uint8_t)(244 - (percent * 244) / 100));
+}
+
+void platform_set_lcd_clock(int mhz)
+{
+    extern esp_lcd_panel_handle_t g_lcd_panel;     /* waveshare_rgb_lcd_port.c */
+    if (!g_lcd_panel) return;
+    esp_err_t err = esp_lcd_rgb_panel_set_pclk(g_lcd_panel, (uint32_t)mhz * 1000 * 1000);
+    ESP_LOGI("LCD", "Pixel clock %d MHz: %s", mhz, esp_err_to_name(err));
 }
 
 void platform_restart(void)

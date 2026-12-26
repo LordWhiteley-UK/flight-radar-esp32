@@ -264,6 +264,8 @@ void platform_wifi_connect(const char *ssid, const char *password)
 
 void platform_wifi_disconnect(void) {}
 
+void platform_set_lcd_clock(int mhz) { (void)mhz; }
+
 void platform_forget_wifi_creds(void)
 {
     platform_storage_erase_key("wifi", "ssid");

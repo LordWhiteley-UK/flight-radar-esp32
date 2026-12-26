@@ -93,6 +93,10 @@ void platform_forget_opensky_creds(void);
    the webcam; V1.2's 0x05-0x10 scheme has no effect). Simulator: no-op. */
 void platform_set_backlight(uint8_t percent);
 
+/* Pixel clock of the LCD panel in MHz; takes effect at the next frame.
+   Simulator: no-op. */
+void platform_set_lcd_clock(int mhz);
+
 /* ESP32: esp_restart(). Simulator: no-op (log) — the UI refreshes on next
    interaction. */
 void platform_restart(void);

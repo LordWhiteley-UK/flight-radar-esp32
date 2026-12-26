@@ -7,11 +7,13 @@
 
 ### Changed
 - The selected-aircraft card is more compact, to make room for the route.
+- **Settings → Screen clock** adjusts the display timing (12-22 MHz) for a panel whose picture isn't steady.
 - The Wi-Fi setup screen says when it is connecting, and why it failed.
 
 ### Fixed
 - A failed Wi-Fi connection was retried without any pause, and pressing **Connect** again during that could restart the board. Attempts are now spaced out.
 - WPA3 routers that require the newer key exchange are supported, and homes with several access points use the strongest one.
+- The display interrupts now run on the core that Wi-Fi doesn't use, to stop late ones shifting the lower part of the picture.
 - The network list and IP address were drawn from outside the screen task, which could corrupt the display.
 
 ## v2.0 (December 2026)

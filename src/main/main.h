@@ -35,6 +35,12 @@ int  GetRefreshInterval(void);
 void SetRefreshInterval(int seconds);
 bool LoadRefreshInterval(void);
 
+/* LCD pixel clock, MHz (persisted). Panels differ slightly; if the picture
+   jitters, another value may be steadier. */
+int  GetLcdClock(void);
+void SetLcdClock(int mhz);
+void LoadLcdClock(void);
+
 /* selected-aircraft trail toggle (persisted) */
 void LoadTrail(void);
 
