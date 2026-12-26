@@ -21,11 +21,13 @@
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "nvs_flash.h"
 #include "esp_netif.h"
 #include "esp_sntp.h"
 #include <time.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Local time zone for the clock and the auto-night schedule, as a POSIX TZ
    string (handles daylight saving). Without this the board runs on UTC.
@@ -140,38 +142,75 @@ bool LoadWifiCredentials(
             err2 == ESP_OK);
 }
 
+/* All connection attempts are started from ui_status_timer_cb(), a moment after
+   they are requested, so a failing network can't spin in a tight
+   connect/fail/connect loop. */
+#define WIFI_SETUP_ATTEMPTS  3      /* on the setup screen, then report why */
+#define WIFI_RETRY_MS        5000   /* saved network lost: keep trying */
+
+static wifi_config_t wantedWifi;
+static volatile bool wifiAttemptDue = false;
+static volatile uint32_t wifiAttemptAtMs = 0;
+static volatile bool wifiJoining = false;    /* Connect pressed, no result yet */
+static volatile int wifiAttempts = 0;
+static volatile uint32_t wifiRequestedMs = 0;
+static volatile int wifiFailReason = 0;      /* for the status timer to show */
+static char pendingIp[16];
+static volatile bool pendingIpReady = false;
+
+static void ScheduleWifiAttempt(uint32_t delayMs)
+{
+    wifiAttemptAtMs = platform_now_ms() + delayMs;
+    wifiAttemptDue = true;
+}
+
+static void StartWifiAttempt(void)
+{
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wantedWifi);
+    if (err == ESP_OK)
+        err = esp_wifi_connect();
+    ESP_LOGI(WIFI_TAG, "Connecting to %.32s: %s",
+             (const char *)wantedWifi.sta.ssid, esp_err_to_name(err));
+    if (err != ESP_OK)
+        ScheduleWifiAttempt(1000);     /* driver busy: ask again shortly */
+}
+
 void ConnectToWifi(
     const char *ssid,
     const char *password)
 {
-    wifi_config_t wifi_config = {0};
+    memset(&wantedWifi, 0, sizeof(wantedWifi));
+    strncpy((char *)wantedWifi.sta.ssid, ssid, sizeof(wantedWifi.sta.ssid));
+    strncpy((char *)wantedWifi.sta.password, password, sizeof(wantedWifi.sta.password));
 
-    strncpy(
-        (char *)wifi_config.sta.ssid,
-        ssid,
-        sizeof(wifi_config.sta.ssid));
+    /* mesh/multi-AP homes: scan every channel and take the strongest */
+    wantedWifi.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    wantedWifi.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    /* WPA3 and WPA2/WPA3 mixed routers */
+    wantedWifi.sta.pmf_cfg.capable = true;
+    wantedWifi.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
 
-    strncpy(
-        (char *)wifi_config.sta.password,
-        password,
-        sizeof(wifi_config.sta.password));
+    wifiRequestedMs = platform_now_ms();
+    esp_wifi_disconnect();             /* drop any attempt still in progress */
+    ScheduleWifiAttempt(300);
+}
 
-    ESP_ERROR_CHECK(
-        esp_wifi_set_mode(
-            WIFI_MODE_STA));
-
-    ESP_ERROR_CHECK(
-        esp_wifi_set_config(
-            WIFI_IF_STA,
-            &wifi_config));
-
-    ESP_ERROR_CHECK(
-        esp_wifi_connect());
-
-    ESP_LOGI(
-        "WIFI",
-        "Connecting to %s",
-        ssid);
+static const char *WifiFailText(int reason)
+{
+    switch (reason) {
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_MIC_FAILURE:
+        return "Check the password and try again";
+    case WIFI_REASON_NO_AP_FOUND:
+        return "Network not found (2.4 GHz only)";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        return "Router security type not supported";
+    default:
+        return "Could not connect";
+    }
 }
 
 void InitTime(void)
@@ -204,6 +243,8 @@ static void wifi_event_handler(
     {
         ESP_LOGI("WIFI", "Connected");
 
+        wifiJoining = false;
+        wifiAttemptDue = false;
         wifiConnectedEvent = true;
         wifiConnectedState = true;
     }
@@ -211,11 +252,29 @@ static void wifi_event_handler(
     if (event_base == WIFI_EVENT &&
         event_id == WIFI_EVENT_STA_DISCONNECTED)
     {
-        ESP_LOGI("WIFI", "Disconnected");
+        int reason = ((wifi_event_sta_disconnected_t *)event_data)->reason;
+        ESP_LOGW("WIFI", "Disconnected, reason %d (attempt %d)", reason, wifiAttempts + 1);
         wifiConnectedEvent = true;
         wifiConnectedState = false;
 
-        esp_wifi_connect();
+        /* our own esp_wifi_disconnect(), just before a new attempt */
+        if (reason == WIFI_REASON_ASSOC_LEAVE &&
+            platform_now_ms() - wifiRequestedMs < 1000)
+            return;
+
+        if (!wifiJoining)
+        {
+            ScheduleWifiAttempt(WIFI_RETRY_MS);
+        }
+        else if (++wifiAttempts < WIFI_SETUP_ATTEMPTS)
+        {
+            ScheduleWifiAttempt(1000);
+        }
+        else
+        {
+            wifiJoining = false;
+            wifiFailReason = reason;
+        }
     }
 
     if (event_base == IP_EVENT &&
@@ -224,27 +283,18 @@ static void wifi_event_handler(
         ip_event_got_ip_t *event =
             (ip_event_got_ip_t *)event_data;
 
-        char ipStr[16];
-
+        /* shown by ui_status_timer_cb(): LVGL must not be touched here */
         snprintf(
-            ipStr,
-            sizeof(ipStr),
+            pendingIp,
+            sizeof(pendingIp),
             IPSTR,
             IP2STR(&event->ip_info.ip));
-
-        lv_label_set_text(
-            ui_LabelIPData,
-            ipStr);
+        pendingIpReady = true;
 
         ESP_LOGW(
             "WIFI",
             "IP: %s",
-            ipStr);
-
-        /* Show the "API not configured" dialog only when no credentials are stored.
-           (It is hidden by default in ui_Screen1_screen_init.) */
-        if (!OpenSky_HasCredentials())
-            lv_obj_clear_flag(uic_DialogConfigReq, LV_OBJ_FLAG_HIDDEN);
+            pendingIp);
 
         InitTime();
     }
@@ -330,14 +380,27 @@ void ScanWifiNetworks(void)
     wifi_init_config_t cfg =
         WIFI_INIT_CONFIG_DEFAULT();
 
+    ESP_LOGI(WIFI_TAG, "Internal RAM before Wi-Fi: %u free, largest block %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+
     ESP_ERROR_CHECK(
         esp_wifi_init(&cfg));
+
+    /* the app keeps its own copy of the credentials, so the driver needn't
+       write to flash on every attempt (flash writes disturb the display) */
+    ESP_ERROR_CHECK(
+        esp_wifi_set_storage(WIFI_STORAGE_RAM));
 
     ESP_ERROR_CHECK(
         esp_wifi_set_mode(WIFI_MODE_STA));
 
     ESP_ERROR_CHECK(
         esp_wifi_start());
+
+    ESP_LOGI(WIFI_TAG, "Internal RAM after Wi-Fi: %u free, largest block %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 
     if (LoadWifiCredentials(
             bootSSID,
@@ -354,12 +417,16 @@ void ScanWifiNetworks(void)
             bootSSID,
             bootPass);
 
-        lv_scr_load_anim(
-            ui_Screen1,
-            LV_SCR_LOAD_ANIM_FADE_IN,
-            300,
-            0,
-            false);
+        if (platform_lvgl_lock(-1))
+        {
+            lv_scr_load_anim(
+                ui_Screen1,
+                LV_SCR_LOAD_ANIM_FADE_IN,
+                300,
+                0,
+                false);
+            platform_lvgl_unlock();
+        }
         return;
     }
 
@@ -444,7 +511,11 @@ void ScanWifiNetworks(void)
 
     free(ap_records);
 
-    PopulateWifiList();
+    if (platform_lvgl_lock(-1))
+    {
+        PopulateWifiList();
+        platform_lvgl_unlock();
+    }
 }
 
 void wifi_connect_btn_cb(
@@ -454,9 +525,21 @@ void wifi_connect_btn_cb(
         lv_textarea_get_text(
             uic_wifiPassword);
 
-    strcpy(
+    if (selectedSSID[0] == '\0')
+    {
+        lv_label_set_text(uic_wifiStatus, "Choose a network first");
+        return;
+    }
+
+    strncpy(
         savedPassword,
-        password);
+        password,
+        sizeof(savedPassword) - 1);
+
+    wifiAttempts = 0;
+    wifiFailReason = 0;
+    wifiJoining = true;
+    lv_label_set_text(uic_wifiStatus, "Connecting...");
 
     ConnectToWifi(
         selectedSSID,
@@ -507,6 +590,30 @@ esp_err_t i2c_write_byte(uint8_t device_addr, uint8_t data)
 
 static void ui_status_timer_cb(lv_timer_t *t)
 {
+    if (wifiAttemptDue && (int32_t)(platform_now_ms() - wifiAttemptAtMs) >= 0)
+    {
+        wifiAttemptDue = false;
+        StartWifiAttempt();
+    }
+
+    if (wifiFailReason)
+    {
+        int reason = wifiFailReason;
+        wifiFailReason = 0;
+        lv_label_set_text_fmt(uic_wifiStatus, "%s (code %d)", WifiFailText(reason), reason);
+    }
+
+    if (pendingIpReady)
+    {
+        pendingIpReady = false;
+        lv_label_set_text(ui_LabelIPData, pendingIp);
+
+        /* Show the "API not configured" dialog only when no credentials are stored.
+           (It is hidden by default in ui_Screen1_screen_init.) */
+        if (!OpenSky_HasCredentials())
+            lv_obj_clear_flag(uic_DialogConfigReq, LV_OBJ_FLAG_HIDDEN);
+    }
+
     if (wifiConnectedEvent)
     {
         wifiConnectedEvent = false;

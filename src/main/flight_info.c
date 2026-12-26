@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define TAG            "FlightInfo"
@@ -27,9 +28,21 @@ typedef struct {
     FlightInfo info;
 } CacheEntry;
 
-/* Guarded by the LVGL lock. */
-static CacheEntry cache[CACHE_SIZE];
+/* One block over 16 KB, so that on the board malloc() puts it in PSRAM and
+   leaves the scarce internal RAM to Wi-Fi and the display. */
+typedef struct {
+    char body[16384];              /* HTTP reply (about 1.2 KB in practice) */
+    CacheEntry cache[CACHE_SIZE];  /* guarded by the LVGL lock */
+} Store;
+
+static Store *store;
 static uint32_t useCounter;
+
+static bool store_ready(void)      /* LVGL lock held */
+{
+    if (!store) store = calloc(1, sizeof(*store));
+    return store != NULL;
+}
 
 /* ICAO type code -> the name people use. Anything not listed falls back to
    the manufacturer and model from the database. */
@@ -203,6 +216,8 @@ bool FlightInfo_RoutePlausible(const FlightInfo *fi, float lat, float lon)
 
 static CacheEntry *cache_find(const char *icao24, const char *callsign)
 {
+    if (!store_ready()) return NULL;
+    CacheEntry *cache = store->cache;
     for (int i = 0; i < CACHE_SIZE; i++)
         if (cache[i].used && strcmp(cache[i].icao24, icao24) == 0 &&
             strcmp(cache[i].callsign, callsign) == 0) {
@@ -217,6 +232,8 @@ static CacheEntry *cache_claim(const char *icao24, const char *callsign)
     CacheEntry *e = cache_find(icao24, callsign);
     if (e) return e;
 
+    if (!store_ready()) return NULL;
+    CacheEntry *cache = store->cache;
     e = &cache[0];                     /* a free slot, else least recently used */
     for (int i = 0; i < CACHE_SIZE; i++) {
         if (!cache[i].used) { e = &cache[i]; break; }
@@ -246,10 +263,9 @@ FlightInfoState FlightInfo_Get(const Aircraft *a, const FlightInfo **info)
 /* 1 = data parsed, 0 = the database doesn't know it, -1 = try again later */
 static int fetch(const char *url, FlightInfo *out)
 {
-    static char body[4096];            /* replies are about 1.2 KB */
     size_t len = 0;
-    int status = platform_http_get(url, NULL, 0, body, sizeof(body), &len);
-    if (status == 200) return FlightInfo_Parse(body, out) ? 1 : -1;
+    int status = platform_http_get(url, NULL, 0, store->body, sizeof(store->body), &len);
+    if (status == 200) return FlightInfo_Parse(store->body, out) ? 1 : -1;
     if (status == 400 || status == 404) return 0;
     platform_log(PLAT_LOG_WARN, TAG, "HTTP %d for %s", status, url);
     return -1;
@@ -261,6 +277,7 @@ void FlightInfo_Service(void)
     float lat, lon;
 
     if (!platform_lvgl_lock(1000)) return;
+    if (!store_ready()) { platform_lvgl_unlock(); return; }
     const Aircraft *a = Radar_GetSelectedAircraft();
     if (!a) { platform_lvgl_unlock(); return; }
     clean_id(icao, sizeof(icao), a->icao24);
