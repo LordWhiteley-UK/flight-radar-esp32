@@ -5,7 +5,11 @@
 ### New
 - **Aircraft type and route** for the selected aircraft, for example "Airbus A320, LIS > LGW, Lisbon to London". They come from [adsbdb](https://www.adsbdb.com/), a free service that needs no key, because OpenSky's live feed has neither. Each aircraft is looked up once, when it is selected. Routes are matched by callsign, so some are missing or out of date. A route that doesn't fit the aircraft's position is shown as "Route unknown".
 
+- **Gatwick and Heathrow** are on the airport list.
+
 ### Changed
+- **Busy airports:** each airport has a faint boundary, and a tap inside it picks the airport even when parked aircraft cover it. The marker and label are now drawn above parked aircraft.
+- Aircraft on the same spot can be stepped through by tapping again.
 - The selected-aircraft card is more compact, to make room for the route.
 - **Settings → Screen clock** adjusts the display timing (12-22 MHz) for a panel whose picture isn't steady.
 - The OpenSky setup page accepts the `.json` file that OpenSky gives you, so there is nothing to copy out of it.

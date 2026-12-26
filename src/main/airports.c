@@ -14,6 +14,8 @@ const Airport gAirports[] = {
     /* label   name           latitude          longitude        runway */
     { "EGHH", "Bournemouth", AP_N(50, 46.8), AP_W(1, 50.6),   75 },   /* RWY 08/26 */
     { "EGHI", "Southampton", AP_N(50, 57.0), AP_W(1, 21.4),   19 },   /* RWY 02/20 */
+    { "EGKK", "Gatwick",     51.1487f,       -0.1857f,        78 },   /* RWY 08/26 */
+    { "EGLL", "Heathrow",    51.4707f,       -0.4599f,        90 },   /* RWY 09/27 */
 };
 const int gAirportCount = sizeof(gAirports) / sizeof(gAirports[0]);
 

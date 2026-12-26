@@ -86,7 +86,9 @@ int main(int argc, char **argv) {
         lv_label_set_text(uic_LabelIPData, "192.168.1.50");
     }
     run_ms(1500);
-    if (tap_x >= 0) { tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200); }
+    if (tap_x >= 0) { tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200);
+        for (int n = getenv("FT_TAPS") ? atoi(getenv("FT_TAPS")) : 1; n > 1; n--) {   /* repeated taps */
+            tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200); } printf("selected %s\n", selectedIcao24); }
     if (getenv("FT_LIVE")) { FlightInfo_Service(); run_ms(600); }   /* real type/route lookup */
     char p[512]; snprintf(p, sizeof p, "%s/screen%d%s%s%s.ppm", argv[2], screen, tap_x >= 0 ? "_tap" : "",
                           getenv("FT_THEME") ? "_t" : "", getenv("FT_THEME") ? getenv("FT_THEME") : ""); dump(p);

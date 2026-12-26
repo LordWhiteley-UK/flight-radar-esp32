@@ -759,9 +759,20 @@ static void draw_compass_and_scale(
 static int      apReveal = -1;          /* index into gAirports, -1 = none */
 static uint32_t apRevealUntil = 0;
 
-/* Called from the radar tap handler. Returns true if the tap landed on an
-   airport (closer than any aircraft), in which case its name tag is shown
-   for a few seconds. Any other tap hides the tag. */
+/* Radius in pixels of the faint boundary around an airport, which is also its
+   tap area: about 4 km on the ground, but never too small for a finger or big
+   enough to swallow the scope when zoomed in. */
+static int AirportZonePx(int radius)
+{
+    int r = (int)(4.0f / radarRadiusKm * radius);
+    return LV_CLAMP(22, r, 40);
+}
+
+/* Called from the radar tap handler. Returns true if the tap picked an
+   airport, whose name tag is then shown for a few seconds. Aircraft on the
+   ground never block the airport they are parked at. A second tap while the
+   tag is up returns false, so it goes to the aircraft there. Any tap elsewhere
+   hides the tag. */
 bool Radar_TapAirport(int screenX, int screenY)
 {
     if (!radarObject) return false;
@@ -770,7 +781,8 @@ bool Radar_TapAirport(int screenX, int screenY)
     int w = area.x2 - area.x1, h = area.y2 - area.y1;
     int cx = area.x1 + w / 2, cy = area.y1 + h / 2, radius = LV_MIN(w, h) / 2;
 
-    int best = -1, bestD2 = 24 * 24;                  /* airport hit radius */
+    int zone = AirportZonePx(radius);
+    int best = -1, bestD2 = zone * zone + 1;
     for (int k = 0; Airports_Visible() && k < gAirportCount; k++)
     {
         int x, y;
@@ -778,12 +790,21 @@ bool Radar_TapAirport(int screenX, int screenY)
         int dx = cx + x - screenX, dy = cy + y - screenY, d2 = dx * dx + dy * dy;
         if (d2 < bestD2) { bestD2 = d2; best = k; }
     }
-    if (best >= 0)                                    /* an aircraft right on top wins */
+    uint32_t now = platform_now_ms();
+    if (best >= 0 && best == apReveal && (int32_t)(apRevealUntil - now) > 0)
+    {
+        apRevealUntil = now + AP_REVEAL_MS;
+        return false;                                 /* already named: pick an aircraft */
+    }
+    /* A flying aircraft under the finger wins, unless the finger is on the
+       airport's own marker. */
+    if (best >= 0 && bestD2 > 12 * 12)
     {
         for (int i = 0; i < gAircraftCount; i++)
         {
             int px, py;
-            if (!gAircraft[i].valid || !AircraftToRadar(&gAircraft[i], radius, &px, &py)) continue;
+            if (!gAircraft[i].valid || gAircraft[i].onGround ||
+                !AircraftToRadar(&gAircraft[i], radius, &px, &py)) continue;
             int dx = cx + px - screenX, dy = cy + py - screenY;
             if (dx * dx + dy * dy < bestD2) { best = -1; break; }
         }
@@ -791,15 +812,24 @@ bool Radar_TapAirport(int screenX, int screenY)
     bool hit = best >= 0;
     bool changed = hit || apReveal >= 0;
     apReveal = best;
-    apRevealUntil = platform_now_ms() + AP_REVEAL_MS;
+    apRevealUntil = now + AP_REVEAL_MS;
     if (changed) Radar_Refresh();
     return hit;
 }
 
 /* Airport marker: a short runway bar at its true bearing through a small
-   ring, in a neutral colour so it never reads as an aircraft. */
-static void DrawAirport(lv_draw_ctx_t *draw_ctx, int x, int y, int runway_deg)
+   ring, in a neutral colour so it never reads as an aircraft, inside a faint
+   boundary of `zone` pixels. */
+static void DrawAirport(lv_draw_ctx_t *draw_ctx, int x, int y, int runway_deg, int zone)
 {
+    lv_draw_arc_dsc_t edge;
+    lv_draw_arc_dsc_init(&edge);
+    edge.color = lv_color_hex(UI_C_TEXT_2);
+    edge.width = 1;
+    edge.opa = 110;
+    lv_point_t centre = { x, y };
+    lv_draw_arc(draw_ctx, &edge, &centre, zone, 0, 360);
+
     if (runway_deg >= 0)
     {
         float r = runway_deg * 0.0174532925f;
@@ -962,7 +992,7 @@ static void radar_draw_cb(
         }
     }
 
-    /* ---- airports (drawn under the aircraft) ---- */
+    /* ---- airports ---- */
     #define AP_MAX 32
     static lv_coord_t apx[AP_MAX], apy[AP_MAX];
     static bool apv[AP_MAX];
@@ -973,7 +1003,6 @@ static void radar_draw_cb(
         apv[k] = Airports_Visible() &&
                  LatLonToRadar(gAirports[k].lat, gAirports[k].lon, radius - 8, &x, &y, NULL);
         apx[k] = cx + x; apy[k] = cy + y;
-        if (apv[k]) DrawAirport(draw_ctx, apx[k], apy[k], gAirports[k].runway_deg);
     }
 
     /* ---- aircraft ---- */
@@ -985,11 +1014,21 @@ static void radar_draw_cb(
         vis[i] = gAircraft[i].valid && AircraftToRadar(&gAircraft[i], radius, &px, &py);
         sx[i] = cx + px; sy[i] = cy + py;
     }
-    /* unselected first, selected last so it sits on top */
-    for (int pass = 0; pass < 2; pass++)
+    /* on the ground, then airports (so parked aircraft can't bury the marker),
+       then flying, then the selected one on top */
+    for (int pass = 0; pass < 3; pass++)
+    {
         for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
-            if (vis[i] && ((i == selectedAircraft) == (pass == 1)))
+        {
+            int layer = (i == selectedAircraft) ? 2 : gAircraft[i].onGround ? 0 : 1;
+            if (vis[i] && layer == pass)
                 DrawAircraft(draw_ctx, sx[i], sy[i], &gAircraft[i], i == selectedAircraft);
+        }
+        if (pass == 0)
+            for (int k = 0; k < apn; k++)
+                if (apv[k]) DrawAirport(draw_ctx, apx[k], apy[k], gAirports[k].runway_deg,
+                                        AirportZonePx(radius));
+    }
 
     /* ---- labels, with simple collision avoidance ---- */
     LabelReset();
@@ -1013,7 +1052,7 @@ static void radar_draw_cb(
         LabelBlock(px - 24, py - 8, px + 24, py + 8);
     }
     for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)   /* glyphs are obstacles */
-        if (vis[i]) LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);
+        if (vis[i] && !gAircraft[i].onGround) LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);
     for (int k = 0; k < apn; k++)                                     /* ...and so are airports */
         if (apv[k]) LabelBlock(apx[k] - 10, apy[k] - 10, apx[k] + 10, apy[k] + 10);
 
@@ -1035,7 +1074,8 @@ static void radar_draw_cb(
         lv_txt_get_size(&s2, l2, f12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         int w = LV_MAX(s1.x, s2.x) + 12, h = s1.y + s2.y + 6;
         lv_area_t box;
-        if (LabelPlace(cx, cy, radius, apx[apReveal], apy[apReveal], w, h, 16, true, &box))
+        if (LabelPlace(cx, cy, radius, apx[apReveal], apy[apReveal], w, h,
+                       AirportZonePx(radius) + 4, true, &box))
         {
             lv_draw_rect_dsc_t bg;
             lv_draw_rect_dsc_init(&bg);
@@ -1113,10 +1153,17 @@ static void radar_draw_cb(
             lv_point_t ts;
             lv_txt_get_size(&ts, gAirports[k].label, f12, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
             lv_area_t box;
-            if (LabelPlace(cx, cy, radius, apx[k], apy[k], ts.x + 2, ts.y, 14, false, &box))
+            if (LabelPlace(cx, cy, radius, apx[k], apy[k], ts.x + 2, ts.y,
+                           AirportZonePx(radius) + 4, false, &box))
                 lv_draw_label(draw_ctx, &t, &box, gAirports[k].label, NULL);
         }
     }
+
+    /* parked aircraft are obstacles only from here on: a crowd of them must not
+       cost the airport its label */
+    for (int i = 0; i < gAircraftCount && i < MAX_AIRCRAFT; i++)
+        if (vis[i] && gAircraft[i].onGround)
+            LabelBlock(sx[i] - 9, sy[i] - 9, sx[i] + 9, sy[i] + 9);
 
     /* everyone else: callsign only, dropped if there is no free spot */
     if (showAircraftLabels)
@@ -1187,6 +1234,8 @@ int Radar_PickAircraft(
     const int tolPx = 30;
     int bestDist = tolPx * tolPx;
     int best = -1;
+    static lv_coord_t hx[MAX_AIRCRAFT], hy[MAX_AIRCRAFT];
+    static bool hit[MAX_AIRCRAFT];
 
     for (int i = 0;
          i < gAircraftCount;
@@ -1195,6 +1244,7 @@ int Radar_PickAircraft(
         Aircraft *a =
             &gAircraft[i];
 
+        hit[i] = false;
         if (!a->valid)
             continue;
 
@@ -1218,11 +1268,31 @@ int Radar_PickAircraft(
 
         int d2 = dx * dx + dy * dy;
 
+        hx[i] = sx;
+        hy[i] = sy;
+        hit[i] = d2 <= tolPx * tolPx;
+
         if (d2 <= bestDist)
         {
             bestDist = d2;
             best = i;
         }
+    }
+
+    /* Aircraft stacked on (almost) the same spot can't be told apart by touch.
+       If one of the stack is already selected, step to the next one, so
+       repeated taps go through them all. */
+    if (best >= 0 && selectedAircraft >= 0 && selectedAircraft < gAircraftCount &&
+        hit[selectedAircraft])
+    {
+        #define STACKED(i) (hit[i] && LV_ABS(hx[i] - hx[best]) <= 12 && LV_ABS(hy[i] - hy[best]) <= 12)
+        if (STACKED(selectedAircraft))
+            for (int n = 1; n < gAircraftCount; n++)
+            {
+                int i = (selectedAircraft + n) % gAircraftCount;
+                if (STACKED(i)) return i;
+            }
+        #undef STACKED
     }
 
     return best;

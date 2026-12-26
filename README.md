@@ -19,7 +19,7 @@ its callsign, altitude, speed, heading, vertical rate, and distance and bearing 
 - Degree bezel, range rings with distances, smooth sweep (≈21 FPS on the ESP32-S3).
 - Callsign labels that avoid each other, the compass letters and the ring numbers.
 - Tap to select. The selected aircraft gets an amber ring, a data tag and an optional track trail.
-- **Airport markers** with runway direction for your local airports. Tap one to see its name and distance. Edit `src/main/airports.c`; positions can be pasted as degrees + decimal minutes.
+- **Airport markers** with runway direction for your local airports. Tap inside its circle to see its name and distance. Edit `src/main/airports.c`; positions can be pasted as degrees + decimal minutes.
 - **Auto-select:** the nearest airborne aircraft is picked when nothing is selected, so the info panel is never empty.
 
 **Info panel**

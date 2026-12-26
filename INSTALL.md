@@ -287,7 +287,7 @@ Open **⚙ Settings → Display**:
 
 ### Adding your local airports
 
-Airports appear on the radar as a small ring with a bar showing the runway direction, labelled with a code (EGHH Bournemouth and EGHI Southampton are included as examples). They're only drawn when they're inside the range ring. **Tap an airport** to show its full name and distance for a few seconds. Turn them on or off under **Settings → Show airports**.
+Airports appear on the radar as a small ring with a bar showing the runway direction, labelled with a code (Bournemouth, Southampton, Gatwick and Heathrow are included). They're only drawn when they're inside the range ring. **Tap inside the faint circle** around an airport to show its full name and distance for a few seconds. Tap there again to select an aircraft at the airport, and keep tapping to step through aircraft that sit on the same spot. Turn them on or off under **Settings → Show airports**.
 
 To add your own, edit the table in **`src/main/airports.c`** and rebuild (Route B). You can copy positions straight from a chart in degrees and decimal minutes:
 
@@ -296,7 +296,8 @@ const Airport gAirports[] = {
     /* label   name           latitude          longitude        runway */
     { "EGHH", "Bournemouth", AP_N(50, 46.8), AP_W(1, 50.6),   75 },   /* N50-46.8 W001-50.6, RWY 08/26 */
     { "EGHI", "Southampton", AP_N(50, 57.0), AP_W(1, 21.4),   19 },   /* N50-57.0 W001-21.4, RWY 02/20 */
-    { "EGLL", "Heathrow",    AP_N(51, 28.6), AP_W(0, 27.6),   90 },   /* add as many as you like */
+    { "EGKK", "Gatwick",     51.1487f,       -0.1857f,        78 },   /* plain decimals work too */
+    { "EGLL", "Heathrow",    51.4707f,       -0.4599f,        90 },   /* add up to 32 */
 };
 ```
 
