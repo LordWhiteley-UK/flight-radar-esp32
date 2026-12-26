@@ -119,6 +119,8 @@ lv_obj_t * ui_ContainerCardClimb = NULL;
 lv_obj_t * ui_LabelClimbTitle = NULL;
 lv_obj_t * ui_LabelCraftClimb = NULL;
 lv_obj_t * ui_LabelCraftDist = NULL;     /* distance from receiver */
+lv_obj_t * ui_LabelCraftRoute = NULL;    /* "LHR > JFK"             */
+lv_obj_t * ui_LabelCraftCities = NULL;   /* "London to New York"    */
 lv_obj_t * ui_LabelCraftBearing = NULL;  /* bearing from receiver  */
 lv_obj_t * ui_ButtonRangeDown = NULL;
 lv_obj_t * ui_LabelRangeDown = NULL;
@@ -526,15 +528,19 @@ void ui_Screen1_screen_init(void)
     lv_obj_set_flex_flow(ui_ContainerCard4, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(ui_ContainerCard4, 0, 0);
 
-    ui_Label17 = s1_caption(ui_ContainerCard4, "SELECTED");
+    ui_Label17 = NULL;   /* "SELECTED" caption: dropped to make room for the route */
     ui_LabelCraftName = s1_label(ui_ContainerCard4, "--", &lv_font_montserrat_28, UI_C_SELECT);
     ui_LabelCraftOrigin = s1_label(ui_ContainerCard4, "Tap an aircraft", &lv_font_montserrat_14, UI_C_TEXT_2);
     lv_obj_set_width(ui_LabelCraftOrigin, lv_pct(100));
     lv_label_set_long_mode(ui_LabelCraftOrigin, LV_LABEL_LONG_DOT);
+    ui_LabelCraftRoute = s1_label(ui_ContainerCard4, "--", &lv_font_montserrat_16, UI_C_TEXT);
+    ui_LabelCraftCities = s1_label(ui_ContainerCard4, "", &lv_font_montserrat_12, UI_C_TEXT_2);
+    lv_obj_set_width(ui_LabelCraftCities, lv_pct(100));
+    lv_label_set_long_mode(ui_LabelCraftCities, LV_LABEL_LONG_SCROLL_CIRCULAR);  /* long city names */
 
     /* divider */
     lv_obj_t *div_wrap = s1_box(ui_ContainerCard4);   /* LVGL 8 has no margins */
-    lv_obj_set_size(div_wrap, lv_pct(100), 17);
+    lv_obj_set_size(div_wrap, lv_pct(100), 11);
     lv_obj_t *div = s1_box(div_wrap);
     lv_obj_set_size(div, lv_pct(100), 1);
     lv_obj_center(div);
@@ -545,7 +551,7 @@ void ui_Screen1_screen_init(void)
     lv_obj_set_size(grid, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(grid, 10, 0);
+    lv_obj_set_style_pad_row(grid, 6, 0);
 
     ui_LabelCraftAlt     = s1_metric(grid, "ALTITUDE", &ui_ContainerCard5, &ui_Label18);
     ui_LabelCraftSpeed   = s1_metric(grid, "SPEED",    &ui_ContainerCard6, &ui_Label19);
@@ -564,8 +570,8 @@ void ui_Screen1_screen_init(void)
     /* --- controls card: range + refresh steppers --- */
     lv_obj_t *ctrl = s1_card(ui_PanelRight);
     lv_obj_set_flex_flow(ctrl, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(ctrl, 8, 0);
-    lv_obj_set_style_pad_ver(ctrl, 8, 0);
+    lv_obj_set_style_pad_row(ctrl, 4, 0);
+    lv_obj_set_style_pad_ver(ctrl, 6, 0);
 
     ui_ContainerRange = s1_stepper_row(ctrl, "RANGE",
         &ui_ButtonRangeDown, &ui_LabelRangeDown, &ui_Label29,
@@ -748,6 +754,8 @@ void ui_Screen1_screen_destroy(void)
     ui_LabelCraftClimb = NULL;
     ui_LabelCraftDist = NULL;
     ui_LabelCraftBearing = NULL;
+    ui_LabelCraftRoute = NULL;
+    ui_LabelCraftCities = NULL;
     uic_PanelRadar = NULL;
     ui_PanelRadar = NULL;
     uic_Imageradar = NULL;

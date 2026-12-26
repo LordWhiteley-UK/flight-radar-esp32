@@ -14,6 +14,7 @@
 #include "platform.h"
 #include "ui_style.h"
 #include "airports.h"
+#include "flight_info.h"
 extern lv_obj_t *ui_ContainerSSIDs, *ui_DialogCoord, *ui_DialogConfigReq, *ui_LabelWaitingBanner;
 
 uint32_t g_sim_ms = 1;
@@ -86,6 +87,7 @@ int main(int argc, char **argv) {
     }
     run_ms(1500);
     if (tap_x >= 0) { tap_down = 1; run_ms(100); tap_down = 0; run_ms(1200); }
+    if (getenv("FT_LIVE")) { FlightInfo_Service(); run_ms(600); }   /* real type/route lookup */
     char p[512]; snprintf(p, sizeof p, "%s/screen%d%s%s%s.ppm", argv[2], screen, tap_x >= 0 ? "_tap" : "",
                           getenv("FT_THEME") ? "_t" : "", getenv("FT_THEME") ? getenv("FT_THEME") : ""); dump(p);
     printf("%s\n", p);

@@ -106,6 +106,7 @@ Details: [INSTALL.md](INSTALL.md) · [DEVELOPER.md](DEVELOPER.md) · [ARCHITECTU
 ## Credits
 
 - Aircraft data: [The OpenSky Network](https://opensky-network.org/). Please respect their API terms and rate limits.
+- Aircraft types and routes: [adsbdb](https://github.com/mrjackwills/adsbdb). Route data there is the work of David Taylor and Jim Mason, and may not be copied into other databases without permission.
 - UI built with [LVGL](https://lvgl.io/) on [ESP-IDF](https://github.com/espressif/esp-idf).
 
 ## License

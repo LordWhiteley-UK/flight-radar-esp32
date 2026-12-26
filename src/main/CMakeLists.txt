@@ -13,6 +13,7 @@ idf_component_register(
     "webserver.c"
     "radar.c"
     "airports.c"
+    "flight_info.c"
     "app_state.c"
     SRCS ${app_sources}
     ${SRC_UI}

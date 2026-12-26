@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Aircraft type and route** for the selected aircraft, for example "Airbus A320, LIS > LGW, Lisbon to London". They come from [adsbdb](https://www.adsbdb.com/), a free service that needs no key, because OpenSky's live feed has neither. Each aircraft is looked up once, when it is selected. Routes are matched by callsign, so some are missing or out of date. A route that doesn't fit the aircraft's position is shown as "Route unknown".
+
+### Changed
+- The selected-aircraft card is more compact, to make room for the route.
+
 ## v2.0 (December 2026)
 
 A full redesign of the interface, plus performance and reliability fixes.

@@ -258,6 +258,14 @@ The radar is centred on your receiver location, which defaults to near Southampt
 - **Range** (10–500 km) and **Refresh** (how often to poll OpenSky) steppers.
 - Network status and IP.
 
+### Aircraft type and route
+
+Select an aircraft and its card shows the type (such as *Airbus A320*) and where it is flying from and to. The board looks these up on [adsbdb](https://www.adsbdb.com/) by sending the aircraft's ID and callsign. There is nothing to set up.
+
+- **Route unknown** means the callsign isn't in the database, or its listed route doesn't fit where the aircraft is. This is normal for private and military flights.
+- **Route lookup failed** means the site couldn't be reached. The board tries again after a minute.
+- If the type isn't known, the card shows the country of registration instead.
+
 ### Display options
 
 Open **⚙ Settings → Display**:

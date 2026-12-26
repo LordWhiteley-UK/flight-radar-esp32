@@ -42,6 +42,7 @@
 #include "opensky_client.h"
 #include "webserver.h"
 #include "radar.h"
+#include "flight_info.h"
 #include "airports.h"
 #include "main.h"
 #include "platform.h"
@@ -630,7 +631,17 @@ static void radar_update_timer_cb(void *pvParameters)
                 }
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(GetRefreshInterval() * 1000));
+
+        /* Wait for the next fetch. Meanwhile, look up the type and route of a
+           newly selected aircraft. Doing it in this task means only one HTTPS
+           connection is ever open. */
+        TickType_t start = xTaskGetTickCount();
+        while (xTaskGetTickCount() - start < pdMS_TO_TICKS(GetRefreshInterval() * 1000))
+        {
+            if (wifiConnectedState)
+                FlightInfo_Service();
+            vTaskDelay(pdMS_TO_TICKS(250));
+        }
     }
 }
 

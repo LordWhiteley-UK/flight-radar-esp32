@@ -10,11 +10,14 @@
 #include "main.h"
 #include "radar.h"
 #include "opensky_client.h"
+#include "flight_info.h"
 #include "ui.h"
 #include "ui_style.h"
 
 extern lv_obj_t * ui_LabelCraftDist;
 extern lv_obj_t * ui_LabelCraftBearing;
+extern lv_obj_t * ui_LabelCraftRoute;
+extern lv_obj_t * ui_LabelCraftCities;
 #include "platform.h"
 
 #include <stdio.h>
@@ -58,6 +61,34 @@ static const char *GetCategoryName(int category)
     }
 }
 
+/* Type and route lines. The type line shows the country of registration until
+   (or unless) the aircraft type is known. */
+static void UpdateFlightInfoUI(const Aircraft *a)
+{
+    if (!ui_LabelCraftRoute || !ui_LabelCraftCities) return;
+
+    const FlightInfo *fi = NULL;
+    FlightInfoState st = FlightInfo_Get(a, &fi);
+
+    const char *country = a->originCountry[0] ? a->originCountry : "Unknown";
+    lv_label_set_text(uic_LabelCraftOrigin, (fi && fi->type[0]) ? fi->type : country);
+
+    char codes[32] = "--", cities[80];
+    if (fi && fi->hasRoute) {
+        snprintf(codes, sizeof(codes), "%s  " LV_SYMBOL_RIGHT "  %s", fi->fromCode, fi->toCode);
+        snprintf(cities, sizeof(cities), "%s to %s", fi->fromCity, fi->toCity);
+    } else {
+        snprintf(cities, sizeof(cities), "%s",
+                 st == FLIGHT_INFO_PENDING ? "Looking up route..." :
+                 st == FLIGHT_INFO_FAILED  ? "Route lookup failed" : "Route unknown");
+    }
+    /* unchanged text is not re-set: that would restart the scroll animation */
+    if (strcmp(lv_label_get_text(ui_LabelCraftRoute), codes) != 0)
+        lv_label_set_text(ui_LabelCraftRoute, codes);
+    if (strcmp(lv_label_get_text(ui_LabelCraftCities), cities) != 0)
+        lv_label_set_text(ui_LabelCraftCities, cities);
+}
+
 void UpdateSelectedAircraftUI(void)
 {
     Aircraft *a = Radar_GetSelectedAircraft();
@@ -79,6 +110,8 @@ void UpdateSelectedAircraftUI(void)
         if (ui_LabelCraftBearing) lv_label_set_text(ui_LabelCraftBearing, "--");
         lv_label_set_text(uic_LabelCraftOrigin,
                           Radar_CountInRange() ? "Tap an aircraft" : "No aircraft in range");
+        if (ui_LabelCraftRoute)  lv_label_set_text(ui_LabelCraftRoute, "--");
+        if (ui_LabelCraftCities) lv_label_set_text(ui_LabelCraftCities, "");
         return;
     }
 
@@ -87,9 +120,7 @@ void UpdateSelectedAircraftUI(void)
         uic_LabelCraftName,
         (a->callsign[0] != '\0') ? a->callsign : a->icao24);
 
-    lv_label_set_text(
-        uic_LabelCraftOrigin,
-        (a->originCountry[0] != '\0') ? a->originCountry : "Unknown");
+    UpdateFlightInfoUI(a);
 
     char buf[64];
 

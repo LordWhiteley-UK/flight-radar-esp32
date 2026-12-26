@@ -224,8 +224,25 @@ bool platform_storage_erase_key(const char *ns, const char *key)
 int platform_http_get(const char *url, const char *const *headers, int n_headers,
                       char *buf, size_t buf_size, size_t *out_len)
 {
-    (void)url; (void)headers; (void)n_headers; (void)buf; (void)buf_size;
+    (void)headers; (void)n_headers;
     if (out_len) *out_len = 0;
+    /* FT_LIVE=1: real aircraft type/route lookups, through the curl command.
+       The URL holds only letters and digits from the feed (see clean_id()). */
+    if (getenv("FT_LIVE") && strncmp(url, "https://api.adsbdb.com/", 23) == 0) {
+        char cmd[256];
+        snprintf(cmd, sizeof(cmd), "curl -s -m 15 -w '\\n%%{http_code}' '%s'", url);
+        FILE *p = popen(cmd, "r");
+        if (!p) return -1;
+        size_t n = fread(buf, 1, buf_size - 1, p);
+        buf[n] = '\0';
+        pclose(p);
+        char *nl = strrchr(buf, '\n');
+        if (!nl) return -1;
+        int status = atoi(nl + 1);
+        *nl = '\0';
+        if (out_len) *out_len = (size_t)(nl - buf);
+        return status > 0 ? status : -1;
+    }
     platform_log(PLAT_LOG_WARN, "SIM", "platform_http_get stubbed (replay mode)");
     return -1;
 }
