@@ -93,6 +93,7 @@ esp_err_t waveshare_esp32_s3_rgb_lcd_init()
             .vsync_front_porch = 8, // Vertical front porch
             .flags = {
                 .pclk_active_neg = 1, // Active low pixel clock
+                .pclk_idle_high = 1,  // as in Elecrow's factory firmware (V1.3-V1.5)
             },
         },
         .data_width = EXAMPLE_RGB_DATA_WIDTH, // Data width for RGB

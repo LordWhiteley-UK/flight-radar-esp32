@@ -440,7 +440,10 @@ void AppState_AircraftUiTimerCb(lv_timer_t *t)
 
 /* ---------------- LCD pixel clock ---------------- */
 
-#define LCD_CLOCK_DEFAULT 16      /* Elecrow's value for this panel */
+/* Elecrow's factory firmware for board V1.3-V1.5 uses 21 MHz, and its ESPHome
+   example 20. 20 divides the 160 MHz source exactly, so the clock itself is
+   steady; 16 was visibly unstable on one of two boards. */
+#define LCD_CLOCK_DEFAULT 20
 #define LCD_CLOCK_MIN     12
 #define LCD_CLOCK_MAX     22      /* limit for 80 MHz octal PSRAM */
 
@@ -455,13 +458,13 @@ void SetLcdClock(int mhz)
     if (mhz == lcdClockMhz) return;
     lcdClockMhz = mhz;
     platform_set_lcd_clock(mhz);
-    platform_storage_set_i32("lcd", "clock", mhz);
+    platform_storage_set_i32("lcd", "pclk", mhz);
 }
 
 void LoadLcdClock(void)
 {
     int32_t v;
-    if (platform_storage_get_i32("lcd", "clock", &v) &&
+    if (platform_storage_get_i32("lcd", "pclk", &v) &&
         v >= LCD_CLOCK_MIN && v <= LCD_CLOCK_MAX && v != lcdClockMhz) {
         lcdClockMhz = (int)v;
         platform_set_lcd_clock(lcdClockMhz);

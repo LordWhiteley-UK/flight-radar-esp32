@@ -13,6 +13,7 @@
 ### Fixed
 - A failed Wi-Fi connection was retried without any pause, and pressing **Connect** again during that could restart the board. Attempts are now spaced out.
 - WPA3 routers that require the newer key exchange are supported, and homes with several access points use the strongest one.
+- The display clock and idle level now follow Elecrow's factory firmware (20 MHz instead of 16). The picture jittered on a newer board.
 - The display interrupts now run on the core that Wi-Fi doesn't use, to stop late ones shifting the lower part of the picture.
 - The network list and IP address were drawn from outside the screen task, which could corrupt the display.
 
