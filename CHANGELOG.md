@@ -8,9 +8,11 @@
 ### Changed
 - The selected-aircraft card is more compact, to make room for the route.
 - **Settings → Screen clock** adjusts the display timing (12-22 MHz) for a panel whose picture isn't steady.
+- The OpenSky setup page accepts the `.json` file that OpenSky gives you, so there is nothing to copy out of it.
 - The Wi-Fi setup screen says when it is connecting, and why it failed.
 
 ### Fixed
+- The OpenSky secret was written to the serial log when it was saved.
 - A failed Wi-Fi connection was retried without any pause, and pressing **Connect** again during that could restart the board. Attempts are now spaced out.
 - WPA3 routers that require the newer key exchange are supported, and homes with several access points use the strongest one.
 - The display clock and idle level now follow Elecrow's factory firmware (20 MHz instead of 16). The picture jittered on a newer board.

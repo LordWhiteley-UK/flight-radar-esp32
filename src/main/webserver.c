@@ -123,7 +123,7 @@ static esp_err_t UploadHandler(
 
     buffer[received] = '\0';
 
-    ESP_LOGI(TAG, "Received:\n%s", buffer);
+    ESP_LOGI(TAG, "Received %d bytes", received);   /* never log the secret */
 
     cJSON *root = cJSON_Parse(buffer);
 
@@ -182,10 +182,11 @@ static esp_err_t UploadHandler(
 static esp_err_t RootHandler(
     httpd_req_t *req)
 {
-    const char html[] =
+    static const char html[] =      /* static: too big for the server task's stack */
         "<!DOCTYPE html>"
         "<html>"
         "<head>"
+        "<meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "</head>"
         "<body style='font-family:sans-serif;margin:40px'>"
@@ -193,7 +194,12 @@ static esp_err_t RootHandler(
 
         "<p>Get a free account at "
         "<a href='https://opensky-network.org/'>opensky-network.org</a>, "
-        "create an application, then paste your credentials below.</p>"
+        "and create an API client on your Account page. It downloads a small "
+        "<b>.json</b> file. Choose that file here:</p>"
+
+        "<p><input id='file' type='file' accept='.json,application/json'></p>"
+        "<p id='msg'>Or open the file in a text editor and copy the two values "
+        "from it, without the quotes:</p>"
 
         "<form id='f'>"
         "<label>Client ID<br>"
@@ -206,6 +212,18 @@ static esp_err_t RootHandler(
         "</form>"
 
         "<script>"
+        "const $=(i)=>document.getElementById(i);"
+        "$('file').addEventListener('change',async(e)=>{"
+        "const f=e.target.files[0];if(!f)return;"
+        "try{"
+        "const j=JSON.parse(await f.text());"
+        "const id=j.clientId||j.client_id,s=j.clientSecret||j.client_secret;"
+        "if(!id||!s)throw 0;"
+        "$('cid').value=id;$('csec').value=s;"
+        "$('msg').textContent='File read. Now press Save & Reboot.';"
+        "}catch(x){"
+        "$('msg').textContent='That is not an OpenSky credentials file.';"
+        "}});"
         "document.getElementById('f').addEventListener('submit',async(e)=>{"
         "e.preventDefault();"
         "const body=JSON.stringify({"

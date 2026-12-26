@@ -223,9 +223,11 @@ idf.py -p COM5 monitor           # Ctrl-] to quit
 OpenSky's API uses **OAuth2 client credentials** (a *client ID* and *client secret*).
 
 1. Create a free account at <https://opensky-network.org/> and log in.
-2. Open your **Account** page and create an **API client**. Copy its **Client ID** and **Client Secret**.
+2. Open your **Account** page and create an **API client**. Your browser downloads a small **`.json`** file that holds the client ID and secret. Keep it somewhere private.
 3. On a phone or computer **on the same Wi-Fi**, open **`http://<board-ip>/`** (the IP from the footer, for example `http://192.168.1.50/`).
-4. Paste both values and click **Save & Reboot**.
+4. Choose the `.json` file on that page. It fills in both boxes. Click **Save & Reboot**.
+
+   Or type them in: open the file in a text editor (TextEdit on macOS, Notepad on Windows) and copy the values after `"clientId"` and `"clientSecret"`, **without the quote marks**. The v2.0 firmware has no file button, so use this method there.
 
 The board restarts and, after about 20 seconds, starts drawing aircraft. The *Updated … ago* line in the header shows how fresh the data is.
 
