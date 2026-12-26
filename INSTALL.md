@@ -93,8 +93,8 @@ Go to the **[latest release](https://github.com/LordWhiteley-UK/flight-radar-esp
 
 | File | Use it for |
 |---|---|
-| `flight-tracker-v2.0-esp32s3-merged.bin` | **A new or blank board.** One file, flashed at `0x0`. |
-| `bootloader.bin`, `partition-table.bin`, `flight-tracker-v2.0-app.bin` | **Updating a board that's already set up.** Keeps your Wi-Fi, OpenSky key and settings. |
+| `flight-tracker-v2.1-esp32s3-merged.bin` | **A new or blank board.** One file, flashed at `0x0`. |
+| `bootloader.bin`, `partition-table.bin`, `flight-tracker-v2.1-app.bin` | **Updating a board that's already set up.** Keeps your Wi-Fi, OpenSky key and settings. |
 
 > [!IMPORTANT]
 > The **merged** file also writes over the settings area (`0x9000`). Flashing it **erases your saved Wi-Fi, OpenSky key and preferences**. That's fine on a new board. For updates, use the three separate files ([section 6](#6-updating-later)).
@@ -109,7 +109,7 @@ Go to the **[latest release](https://github.com/LordWhiteley-UK/flight-radar-esp
    - Windows: `USB-SERIAL CH340 (COMn)`
 
    The log should report **ESP32-S3** and its MAC address.
-5. In the **Program** section, set **Flash Address** to `0x0` and choose **`flight-tracker-v2.0-esp32s3-merged.bin`**.
+5. In the **Program** section, set **Flash Address** to `0x0` and choose **`flight-tracker-v2.1-esp32s3-merged.bin`**.
 6. Click **Program**. It takes about 30–60 seconds, and the log ends with *Hash of data verified* / *Leaving…*.
 7. Press the board's **RESET** button, or unplug it and plug it back in.
 
@@ -227,7 +227,7 @@ OpenSky's API uses **OAuth2 client credentials** (a *client ID* and *client secr
 3. On a phone or computer **on the same Wi-Fi**, open **`http://<board-ip>/`** (the IP from the footer, for example `http://192.168.1.50/`).
 4. Choose the `.json` file on that page. It fills in both boxes. Click **Save & Reboot**.
 
-   Or type them in: open the file in a text editor (TextEdit on macOS, Notepad on Windows) and copy the values after `"clientId"` and `"clientSecret"`, **without the quote marks**. The v2.0 firmware has no file button, so use this method there.
+   Or type them in: open the file in a text editor (TextEdit on macOS, Notepad on Windows) and copy the values after `"clientId"` and `"clientSecret"`, **without the quote marks**. Firmware v2.0 and older has no file button, so use this method there.
 
 The board restarts and, after about 20 seconds, starts drawing aircraft. The *Updated … ago* line in the header shows how fresh the data is.
 
@@ -317,7 +317,7 @@ All of these update methods **keep your settings**.
   |---|---|
   | `0x0` | `bootloader.bin` |
   | `0x8000` | `partition-table.bin` |
-  | `0x10000` | `flight-tracker-v2.0-app.bin` |
+  | `0x10000` | `flight-tracker-v2.1-app.bin` |
 
 - **macOS source build:** `git pull && ./flash.sh`
 - **Windows source build:** `git pull`, then `idf.py build` and `idf.py -p COM5 app-flash` in the ESP-IDF PowerShell window.
