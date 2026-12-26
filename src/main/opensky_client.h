@@ -57,6 +57,9 @@ extern int gAircraftCount;
 bool OpenSky_Init(void);
 bool OpenSky_HasCredentials(void);
 
+/* Why the last fetch failed, in a few words for the screen. */
+const char *OpenSky_ErrorText(void);
+
 bool OpenSky_GetAircraftJson(
     float minLat,
     float maxLat,

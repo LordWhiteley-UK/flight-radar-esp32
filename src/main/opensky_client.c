@@ -18,6 +18,25 @@ static char accessToken[2048];
 
 static time_t tokenExpiry = 0;
 
+static char errorText[64] = "";
+
+static void SetError(bool forToken, int status)
+{
+    if (status < 0)
+        snprintf(errorText, sizeof(errorText), "Can't reach OpenSky, retrying");
+    else if (forToken && (status == 400 || status == 401))
+        snprintf(errorText, sizeof(errorText), "OpenSky key not accepted (%d)", status);
+    else if (status == 429)
+        snprintf(errorText, sizeof(errorText), "OpenSky daily limit reached");
+    else
+        snprintf(errorText, sizeof(errorText), "OpenSky error %d, retrying", status);
+}
+
+const char *OpenSky_ErrorText(void)
+{
+    return errorText;
+}
+
 static char *responseBuffer = NULL;
 static size_t responseCapacity = 0;
 
@@ -244,7 +263,8 @@ static bool RequestToken(void)
 
     if (status != 200)
     {
-        platform_log(PLAT_LOG_ERROR, TAG, "Token request HTTP status=%d", status);
+        platform_log(PLAT_LOG_ERROR, TAG, "Token request HTTP status=%d: %.160s", status, responseBuffer);
+        SetError(true, status);
         return false;
     }
 
@@ -303,13 +323,12 @@ bool OpenSky_Init(void)
 {
     responseCapacity = 65536;
 
-    responseBuffer =
-        malloc(responseCapacity);
+    if (!responseBuffer)          /* called again after every reconnect */
+        responseBuffer =
+            malloc(responseCapacity);
 
     if (!responseBuffer)
         return false;
-
-    responseBuffer[0] = '\0';
 
     return LoadCredentials();
 }
@@ -366,7 +385,9 @@ bool OpenSky_GetAircraftJson(
 
     if (status != 200)
     {
-        platform_log(PLAT_LOG_ERROR, TAG, "HTTP GET status=%d", status);
+        platform_log(PLAT_LOG_ERROR, TAG, "HTTP GET status=%d: %.160s", status, responseBuffer);
+        if (status == 401) accessToken[0] = '\0';   /* ask for a new token */
+        SetError(false, status);
         return false;
     }
 

@@ -404,7 +404,16 @@ void AppState_ShowWaitingBanner(void)
         lv_obj_clear_flag(ui_LabelWaitingBanner, LV_OBJ_FLAG_HIDDEN);
 }
 
-/* Hide the banner. Called after the first successful OpenSky fetch. */
+/* Show the banner with a reason, after a failed fetch. LVGL lock held. */
+void AppState_ShowFetchError(const char *text)
+{
+    extern lv_obj_t * ui_LabelWaitingBanner;
+    if (!ui_LabelWaitingBanner || !text[0]) return;
+    lv_label_set_text_fmt(ui_LabelWaitingBanner, LV_SYMBOL_WARNING "  %s", text);
+    lv_obj_clear_flag(ui_LabelWaitingBanner, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* Hide the banner. Called after every successful OpenSky fetch. */
 void AppState_HideWaitingBanner(void)
 {
     extern lv_obj_t * ui_LabelWaitingBanner;

@@ -61,6 +61,7 @@ void AppState_UpdateAgeLabel(void);
    first successful fetch. */
 void AppState_ShowWaitingBanner(void);
 void AppState_HideWaitingBanner(void);
+void AppState_ShowFetchError(const char *text);
 
 /* shared LVGL timer callbacks */
 void AppState_SweepTimerCb(lv_timer_t *t);

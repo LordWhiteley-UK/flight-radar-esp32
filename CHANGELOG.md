@@ -9,6 +9,7 @@
 - The selected-aircraft card is more compact, to make room for the route.
 - **Settings → Screen clock** adjusts the display timing (12-22 MHz) for a panel whose picture isn't steady.
 - The OpenSky setup page accepts the `.json` file that OpenSky gives you, so there is nothing to copy out of it.
+- If aircraft data can't be fetched, the radar says why: key not accepted, daily limit reached, or OpenSky unreachable.
 - The Wi-Fi setup screen says when it is connecting, and why it failed.
 
 ### Fixed

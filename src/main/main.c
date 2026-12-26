@@ -722,12 +722,7 @@ static void radar_update_timer_cb(void *pvParameters)
                     OpenSky_ParseAircraft(json);
                     AppState_RecordApiUpdate();
 
-                    /* hide the "waiting for API" banner after the first fetch */
-                    static bool bannerHidden = false;
-                    if (!bannerHidden) {
-                        AppState_HideWaitingBanner();
-                        bannerHidden = true;
-                    }
+                    AppState_HideWaitingBanner();
 
                     /* Reconcile FIRST: the parse rebuilt gAircraft[] from scratch,
                        so re-find the selected ICAO24 before refreshing the panel. */
@@ -736,6 +731,11 @@ static void radar_update_timer_cb(void *pvParameters)
                     Radar_Refresh();
                     platform_lvgl_unlock();
                 }
+            }
+            else if (platform_lvgl_lock(1000))
+            {
+                AppState_ShowFetchError(OpenSky_ErrorText());
+                platform_lvgl_unlock();
             }
         }
 
