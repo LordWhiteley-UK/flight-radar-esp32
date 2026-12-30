@@ -45,7 +45,7 @@ its callsign, altitude, speed, heading, vertical rate, and distance and bearing 
 ## Quick start
 
 1. **Install the CH340 USB driver** ([macOS](INSTALL.md#21-macos) / [Windows](INSTALL.md#22-windows)).
-2. **Flash the firmware** from your browser at <https://espressif.github.io/esptool-js/> (Chrome or Edge). Use `flight-tracker-v2.1-esp32s3-merged.bin` from the [latest release](https://github.com/LordWhiteley-UK/flight-radar-esp32/releases/latest), at address `0x0`. Or [build it from source](INSTALL.md#3b-route-b--build-from-source).
+2. **Flash the firmware** from your browser at <https://espressif.github.io/esptool-js/> (Chrome or Edge). Use `flight-tracker-v2.2-esp32s3-merged.bin` from the [latest release](https://github.com/LordWhiteley-UK/flight-radar-esp32/releases/latest), at address `0x0`. Or [build it from source](INSTALL.md#3b-route-b--build-from-source).
 3. **Join Wi-Fi** on the touchscreen, then open `http://<board-ip>/` and choose the `.json` file you get when you create a free [OpenSky](https://opensky-network.org/) API client.
 4. **Set your location** in ⚙ Settings → Location.
 
