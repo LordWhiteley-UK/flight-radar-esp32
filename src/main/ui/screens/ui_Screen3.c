@@ -12,6 +12,7 @@
 #include "../ui_style.h"
 #include "radar.h"   /* showSelectedTrail */
 #include "airports.h"
+#include "timezone.h"
 #include "main.h"      /* GetLcdClock */
 
 lv_obj_t * ui_Screen3 = NULL;
@@ -74,6 +75,8 @@ lv_obj_t * ui_NightBar = NULL;
 lv_obj_t * ui_LabelNightFrom = NULL;
 lv_obj_t * ui_LabelNightTo = NULL;
 static lv_obj_t *s3_nightBtns[4];
+static lv_obj_t *ui_RowClock = NULL;
+static lv_obj_t *s3_clockList = NULL;      /* drop-down */
 static lv_obj_t *ui_RowLcdClock = NULL;
 static lv_obj_t *ui_LabelLcdClock = NULL;
 static lv_obj_t *s3_lcdBtns[2];
@@ -160,6 +163,24 @@ static void ui_event_NightStep(lv_event_t * e)
     int k = (int)(intptr_t)lv_event_get_user_data(e);
     UI_NightWindowStep(k < 2, (k % 2) ? +1 : -1);
     ui_Screen3_refresh_night();
+}
+
+/* The closed drop-down shows a short description: in automatic mode, the place
+   the time zone was taken from. */
+void ui_Screen3_refresh_clock(void)
+{
+    static char text[48];                /* the drop-down keeps the pointer */
+    if (!s3_clockList) return;
+    TimeZone_Describe(text, sizeof(text));
+    lv_dropdown_set_selected(s3_clockList, (uint16_t)TimeZone_Get());
+    lv_dropdown_set_text(s3_clockList, text);
+}
+
+static void ui_event_ClockList(lv_event_t * e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    TimeZone_Set(lv_dropdown_get_selected(lv_event_get_target(e)));
+    ui_Screen3_refresh_clock();
 }
 
 void ui_Screen3_refresh_lcd_clock(void)
@@ -436,6 +457,15 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_align(ui_Label10, LV_ALIGN_CENTER);
     lv_label_set_text(ui_Label10, "Forget key");
 
+    /* What the clock shows */
+    ui_RowClock = make_row(ui_ColSystem, "Time zone", NULL);
+    s3_clockList = lv_dropdown_create(ui_RowClock);
+    lv_obj_set_size(s3_clockList, 230, 34);
+    lv_obj_set_align(s3_clockList, LV_ALIGN_RIGHT_MID);
+    lv_dropdown_set_options_static(s3_clockList, TimeZone_Options());
+    lv_obj_add_event_cb(s3_clockList, ui_event_ClockList, LV_EVENT_VALUE_CHANGED, NULL);
+    ui_Screen3_refresh_clock();
+
     /* Screen clock: for a panel whose picture isn't steady */
     ui_RowLcdClock = make_row(ui_ColSystem, "Screen clock (if jittery)", NULL);
     for (int d = 0; d < 2; d++) {
@@ -457,10 +487,10 @@ void ui_Screen3_screen_init(void)
     lv_obj_set_x(ui_LabelLcdClock, -38);
     ui_Screen3_refresh_lcd_clock();
 
-    /* seven rows have to fit in this column (child 0 is its caption) */
+    /* eight rows have to fit in this column (child 0 is its caption) */
     lv_obj_set_style_pad_row(ui_ColSystem, 6, 0);
     for (uint32_t i = 1; i < lv_obj_get_child_cnt(ui_ColSystem); i++)
-        lv_obj_set_height(lv_obj_get_child(ui_ColSystem, i), 46);
+        lv_obj_set_height(lv_obj_get_child(ui_ColSystem, i), 41);
 
     /* ---- coordinate edit dialog (hidden overlay on this screen) ---- */
     ui_DialogCoord = lv_obj_create(ui_Screen3);
@@ -578,7 +608,7 @@ void ui_Screen3_apply_style(void)
     lv_obj_set_style_text_font(ui_Label24, &lv_font_montserrat_20, 0);
     lv_obj_t *rows[] = { ui_RowUnits, ui_RowLabels, ui_RowCoords, ui_RowWifi, ui_RowApi,
                          ui_RowNight, ui_RowTrail, ui_RowTheme, ui_RowColour, ui_RowAirports,
-                         ui_RowLcdClock };
+                         ui_RowClock, ui_RowLcdClock };
     for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         ui_style_card(rows[i]);
         lv_obj_set_style_pad_hor(rows[i], 16, 0);
@@ -625,6 +655,28 @@ void ui_Screen3_apply_style(void)
         lv_obj_set_style_pad_all(s3_lcdBtns[k], 0, 0);
     }
     ui_style_text(ui_LabelLcdClock, &lv_font_montserrat_14, UI_C_TEXT);
+    lv_obj_t *drop[2] = { s3_clockList, lv_dropdown_get_list(s3_clockList) };
+    for (int k = 0; k < 2; k++) {
+        lv_obj_set_style_bg_color(drop[k], lv_color_hex(UI_C_SURFACE_HI), 0);
+        lv_obj_set_style_bg_opa(drop[k], LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(drop[k], lv_color_hex(UI_C_BORDER), 0);
+        lv_obj_set_style_border_width(drop[k], 1, 0);
+        lv_obj_set_style_radius(drop[k], UI_RADIUS_BTN, 0);
+        lv_obj_set_style_shadow_width(drop[k], 0, 0);
+        lv_obj_set_style_text_color(drop[k], lv_color_hex(UI_C_TEXT), 0);
+        lv_obj_set_style_text_font(drop[k], &lv_font_montserrat_14, 0);
+    }
+    lv_obj_set_style_pad_ver(drop[0], 8, 0);
+    lv_obj_set_style_pad_hor(drop[0], 10, 0);
+    lv_obj_set_style_text_line_space(drop[1], 16, 0);         /* finger-sized rows */
+    lv_obj_set_style_max_height(drop[1], 300, 0);
+    lv_obj_set_style_max_width(drop[1], 256, 0);              /* stay on the screen */
+    lv_obj_set_style_pad_hor(drop[1], 12, 0);
+    lv_state_t picked[2] = { LV_STATE_CHECKED, LV_STATE_CHECKED | LV_STATE_PRESSED };
+    for (int k = 0; k < 2; k++) {
+        lv_obj_set_style_bg_color(drop[1], lv_color_hex(UI_C_ACCENT), LV_PART_SELECTED | picked[k]);
+        lv_obj_set_style_text_color(drop[1], lv_color_hex(UI_C_ON_ACCENT), LV_PART_SELECTED | picked[k]);
+    }
     for (int k = 0; k < 2; k++) {
         ui_style_text(s3_nightCaps[k], &lv_font_montserrat_12, UI_C_TEXT_3);
         lv_obj_set_style_text_letter_space(s3_nightCaps[k], 1, 0);
@@ -673,6 +725,7 @@ void ui_Screen3_screen_destroy(void)
     ui_NightBar = NULL; ui_LabelNightFrom = NULL; ui_LabelNightTo = NULL;
     ui_RowAirports = NULL; ui_SwitchAirportsRow = NULL;
     ui_RowLcdClock = NULL; ui_LabelLcdClock = NULL;
+    ui_RowClock = NULL; s3_clockList = NULL;
     ui_Button4 = NULL;
     ui_Label24 = NULL;
     ui_SettingsTitle = NULL;

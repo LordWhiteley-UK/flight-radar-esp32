@@ -11,6 +11,7 @@
 #include "radar.h"
 #include "opensky_client.h"
 #include "flight_info.h"
+#include "timezone.h"
 #include "ui.h"
 #include "ui_style.h"
 
@@ -255,6 +256,8 @@ void SetRadarSettings(float lat, float lon, float rangeKm)
     radarRangeKm = rangeKm;
     SaveRadarSettings(radarLat, radarLon, radarRangeKm);
     Radar_SetCenter(radarLat, radarLon, radarRangeKm);
+    TimeZone_Update(radarLat, radarLon);
+    ui_Screen3_refresh_clock();
     setUICoords();
 }
 
@@ -444,6 +447,14 @@ void AppState_AircraftUiTimerCb(lv_timer_t *t)
         char tm[8];
         platform_localtime_hm(tm, sizeof(tm));
         lv_label_set_text(uic_LabelClock, tm);
+        if (ui_LabelClockUtc) {
+            if (TimeZone_IsUtc()) {
+                lv_obj_clear_flag(ui_LabelClockUtc, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_align_to(ui_LabelClockUtc, uic_LabelClock, LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -5);
+            } else {
+                lv_obj_add_flag(ui_LabelClockUtc, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
     }
 }
 

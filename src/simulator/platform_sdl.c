@@ -74,6 +74,12 @@ bool platform_localtime_hm(char *out, size_t out_size)
     return true;
 }
 
+void platform_set_timezone(const char *posix_tz)
+{
+    setenv("TZ", posix_tz, 1);
+    tzset();
+}
+
 /* ---------------- logging ---------------- */
 
 void platform_log(int level, const char *tag, const char *fmt, ...)

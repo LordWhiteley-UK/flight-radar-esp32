@@ -4,6 +4,7 @@
 
 ### New
 - **Airports worldwide.** About 4,000 airports with airline service are built in, and the radar shows the ones around your location. Before, only four in southern England were included. `src/main/airports.c` is now just for adding smaller airfields.
+- **Local time or UTC.** The clock now follows the time zone of your location, with summer time, so nobody outside the UK has to rebuild the firmware. **Settings → Time zone** switches to UTC or to a zone of your choice. This replaces `FT_TIMEZONE`.
 
 ## v2.1 (December 2026)
 

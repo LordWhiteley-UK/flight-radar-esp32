@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdarg.h>
 #include <time.h>
 
@@ -45,6 +46,12 @@ bool platform_localtime_hm(char *out, size_t out_size)
     }
     snprintf(out, out_size, "%02d:%02d", tm.tm_hour, tm.tm_min);
     return true;
+}
+
+void platform_set_timezone(const char *posix_tz)
+{
+    setenv("TZ", posix_tz, 1);
+    tzset();
 }
 
 /* ---------------- logging ---------------- */

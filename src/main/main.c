@@ -29,23 +29,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Local time zone for the clock and the auto-night schedule, as a POSIX TZ
-   string (handles daylight saving). Without this the board runs on UTC.
-     UK / Ireland      "GMT0BST,M3.5.0/1,M10.5.0"
-     Central Europe    "CET-1CEST,M3.5.0,M10.5.0/3"
-     US Eastern        "EST5EDT,M3.2.0,M11.1.0"
-     US Pacific        "PST8PDT,M3.2.0,M11.1.0"
-     Australia (Syd.)  "AEST-10AEDT,M10.1.0,M4.1.0/3"
-   More: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv */
-#ifndef FT_TIMEZONE
-#define FT_TIMEZONE "GMT0BST,M3.5.0/1,M10.5.0"
-#endif
-
 #include "opensky_client.h"
 #include "webserver.h"
 #include "radar.h"
 #include "flight_info.h"
 #include "airports.h"
+#include "timezone.h"
 #include "main.h"
 #include "platform.h"
 
@@ -780,10 +769,6 @@ static void LcdInitTask(void *caller)
 
 void app_main()
 {
-    setenv("TZ", FT_TIMEZONE, 1);   /* before anything reads the clock */
-    tzset();
-
-
     vTaskDelay(pdMS_TO_TICKS(50));
 
     i2c_master_init();
@@ -860,6 +845,7 @@ void app_main()
         LoadUnits();
         LoadTrail();
         Airports_Load();
+        TimeZone_Load();
         LoadRefreshInterval();
         LoadLcdClock();
 

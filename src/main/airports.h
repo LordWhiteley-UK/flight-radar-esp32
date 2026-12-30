@@ -16,6 +16,7 @@ typedef struct {
     float lat, lon;         /* decimal degrees, + = N / E               */
     short runway_deg;       /* true bearing of the runway, -1 = none    */
     bool  large;            /* major airport: kept first when crowded   */
+    short place;            /* time zone (built-in airports only)       */
 } Airport;
 
 /* degrees + decimal minutes -> decimal degrees */
@@ -31,6 +32,9 @@ extern int     gAirportCount;
 
 /* Refill gAirports[] for a new centre or range. */
 void Airports_Update(float lat, float lon, float rangeKm);
+
+/* Time zone index (see timezone.c) of the airport nearest a position. */
+int Airports_NearestPlace(float lat, float lon);
 
 /* Settings toggle (persisted in NVS "ui/airports", default on) */
 bool Airports_Visible(void);

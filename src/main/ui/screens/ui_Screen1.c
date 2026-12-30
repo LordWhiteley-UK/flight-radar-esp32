@@ -104,6 +104,7 @@ lv_obj_t * ui_Container2 = NULL;
 lv_obj_t * ui_LabelIP = NULL;
 lv_obj_t * ui_LabelIPData = NULL;
 lv_obj_t * ui_LabelClock = NULL;
+lv_obj_t * ui_LabelClockUtc = NULL;   /* "UTC", when the clock shows it */
 lv_obj_t * ui_DialogConfigReq = NULL;
 lv_obj_t * ui_Label3 = NULL;
 lv_obj_t * ui_Label5 = NULL;
@@ -499,6 +500,8 @@ void ui_Screen1_screen_init(void)
 
     ui_LabelClock = s1_label(ui_ContainerSettings, "--:--", &lv_font_montserrat_28, UI_C_TEXT);
     lv_obj_set_y(ui_LabelClock, 16);
+    ui_LabelClockUtc = s1_label(ui_ContainerSettings, "UTC", &lv_font_montserrat_14, UI_C_TEXT_2);
+    lv_obj_add_flag(ui_LabelClockUtc, LV_OBJ_FLAG_HIDDEN);
 
     ui_Button1 = lv_btn_create(ui_ContainerSettings);
     lv_obj_set_size(ui_Button1, 40, 40);
@@ -800,6 +803,7 @@ void ui_Screen1_screen_destroy(void)
     ui_LabelIPData = NULL;
     uic_LabelClock = NULL;
     ui_LabelClock = NULL;
+    ui_LabelClockUtc = NULL;
     uic_LabelRefresh = NULL;
     uic_DialogConfigReq = NULL;
     ui_DialogConfigReq = NULL;

@@ -23,7 +23,7 @@ its callsign, altitude, speed, heading, vertical rate, and distance and bearing 
 - **Auto-select:** the nearest airborne aircraft is picked when nothing is selected, so the info panel is never empty.
 
 **Info panel**
-- Clock, aircraft in range, data age.
+- Clock (local time for your location, or UTC), aircraft in range, data age.
 - Selected aircraft: callsign, country, altitude, speed, heading, vertical rate, distance and bearing from your location.
 - Range (10–500 km) and refresh-interval steppers. Network status and IP.
 

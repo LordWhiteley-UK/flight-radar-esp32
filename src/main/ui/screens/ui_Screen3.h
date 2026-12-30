@@ -14,6 +14,7 @@ extern "C" {
 extern void ui_Screen3_screen_init(void);
 extern void ui_Screen3_apply_style(void);
 extern void ui_Screen3_refresh_lcd_clock(void);
+extern void ui_Screen3_refresh_clock(void);
 extern void ui_Screen3_refresh_night(void);   /* re-read night window + switch */
 extern void ui_Screen3_screen_destroy(void);
 extern lv_obj_t * ui_Screen3;

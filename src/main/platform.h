@@ -28,6 +28,9 @@ uint32_t platform_now_ms(void);
 /* Write local wall-clock time as "HH:MM" into out. Returns true on success. */
 bool platform_localtime_hm(char *out, size_t out_size);
 
+/* Set the local time zone from a POSIX TZ string. */
+void platform_set_timezone(const char *posix_tz);
+
 /* ---------------- logging ---------------- */
 
 enum {

@@ -231,9 +231,6 @@ OpenSky's API uses **OAuth2 client credentials** (a *client ID* and *client secr
 
 The board restarts and, after about 20 seconds, starts drawing aircraft. The *Updated … ago* line in the header shows how fresh the data is.
 
-> [!NOTE]
-> The clock and auto night mode use **UK time** (GMT/BST, switching automatically) in the prebuilt firmware. Outside the UK, build from source (Route B) after setting `FT_TIMEZONE` in `src/main/main.c`. One line, with examples in the file.
-
 ### 4.3 Set your location
 
 The radar is centred on your receiver location, which defaults to near Southampton, UK.
@@ -241,6 +238,14 @@ The radar is centred on your receiver location, which defaults to near Southampt
 1. Tap the **⚙ settings** button (top right).
 2. Next to **Location**, tap the **✎ pencil**, enter your **latitude** and **longitude** in decimal degrees (for example `51.4700`, `-0.4543`) and tap **Save**.
 3. Tap **✕** to go back to the radar.
+
+The airports on the radar and the clock follow this location, anywhere in the world.
+
+### 4.4 Choose local time or UTC
+
+The clock shows the **local time** at your location, including summer time. To change that, go to **Settings → Time zone** and pick **UTC**, which is then marked beside the clock, or a particular time zone. Near a border, check that the place named after *Auto* is in the right zone.
+
+Auto night mode uses the time shown on the clock, so its *From* and *To* times are in UTC if you choose UTC.
 
 ---
 
@@ -283,7 +288,7 @@ Open **⚙ Settings → Display**:
 
 ![Display styles](docs/images/styles.png)
 
-**System** settings: imperial/metric units, callsign labels on/off, **airports on/off**, location, change or forget Wi-Fi, forget the OpenSky key.
+**System** settings: imperial/metric units, callsign labels on/off, **airports on/off**, location, change or forget Wi-Fi, time zone (local or UTC), forget the OpenSky key.
 
 ### Airports
 
@@ -341,7 +346,7 @@ All of these update methods **keep your settings**.
 | **"OpenSky key not accepted"** | The client ID or secret is wrong, often because a quote mark was copied too. Use **Settings → OpenSky API key → Forget key**, then enter it again. |
 | **The picture jitters or flickers** | Under **Settings → Screen clock**, step the value up or down until it is steady. 20 MHz is the default; 16 is the next one to try. |
 | **Clock shows `--:--`** | The time hasn't synced yet. It needs Wi-Fi and usually syncs within a minute. Auto night mode waits for it. |
-| **Clock is an hour (or more) out** | The time zone is set at build time, UK time with automatic summer time by default. Change `FT_TIMEZONE` near the top of `src/main/main.c` (examples for other regions are listed there) and rebuild with Route B. |
+| **Clock is an hour (or more) out** | Check your location, or pick the time zone by hand under **Settings → Time zone**. |
 | **Night mode doesn't switch on** | Check that **Auto night mode** is on, the clock shows the right time, and the **From/To** times cover the current time. If From equals To, night mode never runs. |
 | **An airport doesn't show** | Check that **Show airports** is on and that it's inside the current range. At long range, zoom in: airports close together are thinned out. Airfields without airline flights have to be added by hand (see *Airports* above), with `AP_W` or a negative decimal for west. |
 | **Night style is very dim / brightness looks wrong** | Backlight control is written for the CrowPanel **V1.3** controller. Other hardware revisions may need different values in `platform_set_backlight()` (`src/main/platform_esp32.c`). |

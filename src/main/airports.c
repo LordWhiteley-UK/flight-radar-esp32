@@ -88,6 +88,18 @@ void Airports_Update(float lat, float lon, float rangeKm)
     }
 }
 
+int Airports_NearestPlace(float lat, float lon)
+{
+    int best = 0;
+    float bestKm = 1.0e9f, kLon = cosf(lat * 0.0174532925f);
+    for (int i = 0; i < WORLD_COUNT; i++)
+    {
+        float km = DistKm(lat, lon, worldAirports[i].lat, worldAirports[i].lon, kLon);
+        if (km < bestKm) { bestKm = km; best = i; }
+    }
+    return worldAirports[best].place;
+}
+
 static bool s_visible = true;
 
 bool Airports_Visible(void) { return s_visible; }

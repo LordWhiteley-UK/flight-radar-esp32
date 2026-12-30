@@ -118,6 +118,7 @@ extern lv_obj_t * ui_Container2;
 extern lv_obj_t * ui_LabelIP;
 extern lv_obj_t * ui_LabelIPData;
 extern lv_obj_t * ui_LabelClock;
+extern lv_obj_t * ui_LabelClockUtc;
 extern lv_obj_t * ui_DialogConfigReq;
 extern lv_obj_t * ui_Label3;
 extern lv_obj_t * ui_Label5;
