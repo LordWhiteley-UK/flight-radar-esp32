@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Airports worldwide.** About 4,000 airports with airline service are built in, and the radar shows the ones around your location. Before, only four in southern England were included. `src/main/airports.c` is now just for adding smaller airfields.
+
 ## v2.1 (December 2026)
 
 ### New

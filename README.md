@@ -19,7 +19,7 @@ its callsign, altitude, speed, heading, vertical rate, and distance and bearing 
 - Degree bezel, range rings with distances, smooth sweep (≈21 FPS on the ESP32-S3).
 - Callsign labels that avoid each other, the compass letters and the ring numbers.
 - Tap to select. The selected aircraft gets an amber ring, a data tag and an optional track trail.
-- **Airport markers** with runway direction for your local airports. Tap inside its circle to see its name and distance. Edit `src/main/airports.c`; positions can be pasted as degrees + decimal minutes.
+- **Airport markers** with runway direction, worldwide: the radar shows the airports around your location. Tap inside an airport's circle to see its name and distance. Smaller airfields can be added in `src/main/airports.c`.
 - **Auto-select:** the nearest airborne aircraft is picked when nothing is selected, so the info panel is never empty.
 
 **Info panel**
@@ -107,6 +107,7 @@ Details: [INSTALL.md](INSTALL.md) · [DEVELOPER.md](DEVELOPER.md) · [ARCHITECTU
 
 - Aircraft data: [The OpenSky Network](https://opensky-network.org/). Please respect their API terms and rate limits.
 - Aircraft types and routes: [adsbdb](https://github.com/mrjackwills/adsbdb). Route data there is the work of David Taylor and Jim Mason, and may not be copied into other databases without permission.
+- Airports: [OurAirports](https://ourairports.com/data/), public domain.
 - UI built with [LVGL](https://lvgl.io/) on [ESP-IDF](https://github.com/espressif/esp-idf).
 
 ## License

@@ -993,10 +993,9 @@ static void radar_draw_cb(
     }
 
     /* ---- airports ---- */
-    #define AP_MAX 32
-    static lv_coord_t apx[AP_MAX], apy[AP_MAX];
-    static bool apv[AP_MAX];
-    int apn = gAirportCount < AP_MAX ? gAirportCount : AP_MAX;
+    static lv_coord_t apx[AIRPORTS_MAX], apy[AIRPORTS_MAX];
+    static bool apv[AIRPORTS_MAX];
+    int apn = gAirportCount;
     for (int k = 0; k < apn; k++)
     {
         int x = 0, y = 0;
@@ -1306,6 +1305,8 @@ void Radar_SetCenter(
     radarCenterLat = lat;
     radarCenterLon = lon;
     radarRadiusKm = radiusKm;
+    apReveal = -1;                 /* the list below is about to change */
+    Airports_Update(lat, lon, radiusKm);
 }
 
 void Radar_Refresh(void)

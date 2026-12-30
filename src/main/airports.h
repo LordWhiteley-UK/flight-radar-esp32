@@ -1,13 +1,10 @@
 /*
- * airports.h — fixed airport markers drawn on the radar.
+ * airports.h — airport markers drawn on the radar.
  *
- * Edit the table in airports.c to add your local airports. Positions can be
- * written exactly as they appear on charts, in degrees + decimal minutes:
- *
- *     N50-46.8 / W001-50.6   ->   AP_N(50, 46.8), AP_W(1, 50.6)
- *
- * runway_deg is the TRUE bearing of the main runway (0-179, either end is
- * fine), or -1 to draw just the ring.
+ * The firmware carries every airport in the world that has scheduled airline
+ * service (airports_world.inc). Airports_Update() picks the ones around the
+ * radar's centre. To add an airfield that isn't in the list, edit the small
+ * table in airports.c.
  */
 #pragma once
 
@@ -15,9 +12,10 @@
 
 typedef struct {
     const char *label;      /* shown next to the marker, e.g. "EGHH"   */
-    const char *name;       /* full name (for reference / future use)  */
+    const char *name;       /* shown when the airport is tapped         */
     float lat, lon;         /* decimal degrees, + = N / E               */
-    int   runway_deg;       /* true bearing of the runway, -1 = none    */
+    short runway_deg;       /* true bearing of the runway, -1 = none    */
+    bool  large;            /* major airport: kept first when crowded   */
 } Airport;
 
 /* degrees + decimal minutes -> decimal degrees */
@@ -26,8 +24,13 @@ typedef struct {
 #define AP_E(deg, min) ((float)(deg) + (float)(min) / 60.0f)
 #define AP_W(deg, min) (-((float)(deg) + (float)(min) / 60.0f))
 
-extern const Airport gAirports[];
-extern const int     gAirportCount;
+/* The airports currently on the scope. */
+#define AIRPORTS_MAX 32
+extern Airport gAirports[AIRPORTS_MAX];
+extern int     gAirportCount;
+
+/* Refill gAirports[] for a new centre or range. */
+void Airports_Update(float lat, float lon, float rangeKm);
 
 /* Settings toggle (persisted in NVS "ui/airports", default on) */
 bool Airports_Visible(void);

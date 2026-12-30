@@ -285,19 +285,21 @@ Open **⚙ Settings → Display**:
 
 **System** settings: imperial/metric units, callsign labels on/off, **airports on/off**, location, change or forget Wi-Fi, forget the OpenSky key.
 
-### Adding your local airports
+### Airports
 
-Airports appear on the radar as a small ring with a bar showing the runway direction, labelled with a code (Bournemouth, Southampton, Gatwick and Heathrow are included). They're only drawn when they're inside the range ring. **Tap inside the faint circle** around an airport to show its full name and distance for a few seconds. Tap there again to select an aircraft at the airport, and keep tapping to step through aircraft that sit on the same spot. Turn them on or off under **Settings → Show airports**.
+The radar shows the airports around your location, wherever in the world you are. About 4,000 airports with scheduled airline service are built in, so there's nothing to set up: they follow the **Location** and **Range** you choose. Each appears as a small ring with a bar showing the runway direction, labelled with its code. **Tap inside the faint circle** around an airport to show its full name and distance for a few seconds. Tap there again to select an aircraft at the airport, and keep tapping to step through aircraft that sit on the same spot. Turn airports on or off under **Settings → Show airports**.
 
-To add your own, edit the table in **`src/main/airports.c`** and rebuild (Route B). You can copy positions straight from a chart in degrees and decimal minutes:
+At long range, airports that would overlap are thinned out, keeping the major ones. Zoom in to see the rest.
+
+#### Adding a smaller airfield
+
+Airfields without airline flights aren't built in. To add one, edit the small table in **`src/main/airports.c`** and rebuild (Route B). You can copy positions straight from a chart in degrees and decimal minutes:
 
 ```c
-const Airport gAirports[] = {
+static const Airport myAirports[] = {
     /* label   name           latitude          longitude        runway */
-    { "EGHH", "Bournemouth", AP_N(50, 46.8), AP_W(1, 50.6),   75 },   /* N50-46.8 W001-50.6, RWY 08/26 */
-    { "EGHI", "Southampton", AP_N(50, 57.0), AP_W(1, 21.4),   19 },   /* N50-57.0 W001-21.4, RWY 02/20 */
-    { "EGKK", "Gatwick",     51.1487f,       -0.1857f,        78 },   /* plain decimals work too */
-    { "EGLL", "Heathrow",    51.4707f,       -0.4599f,        90 },   /* add up to 32 */
+    { "EGLF", "Farnborough", AP_N(51, 16.5), AP_W(0, 46.6),   60 },   /* RWY 06/24 */
+    { 0 }      /* keep this last */
 };
 ```
 
@@ -341,7 +343,7 @@ All of these update methods **keep your settings**.
 | **Clock shows `--:--`** | The time hasn't synced yet. It needs Wi-Fi and usually syncs within a minute. Auto night mode waits for it. |
 | **Clock is an hour (or more) out** | The time zone is set at build time, UK time with automatic summer time by default. Change `FT_TIMEZONE` near the top of `src/main/main.c` (examples for other regions are listed there) and rebuild with Route B. |
 | **Night mode doesn't switch on** | Check that **Auto night mode** is on, the clock shows the right time, and the **From/To** times cover the current time. If From equals To, night mode never runs. |
-| **An airport doesn't show** | Check that it's inside the current range, that **Show airports** is on, and that the longitude uses `AP_W` for west (or a negative decimal). |
+| **An airport doesn't show** | Check that **Show airports** is on and that it's inside the current range. At long range, zoom in: airports close together are thinned out. Airfields without airline flights have to be added by hand (see *Airports* above), with `AP_W` or a negative decimal for west. |
 | **Night style is very dim / brightness looks wrong** | Backlight control is written for the CrowPanel **V1.3** controller. Other hardware revisions may need different values in `platform_set_backlight()` (`src/main/platform_esp32.c`). |
 | **Windows build fails with path errors** | Move the repo to a short path without spaces, outside OneDrive. |
 
